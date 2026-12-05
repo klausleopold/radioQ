@@ -5,9 +5,11 @@ import QtQuick.Layouts
 ApplicationWindow {
     id: win
     visible: true
-    title: "omRadio"
-    width: 1100; height: 720
-    minimumWidth: 660; minimumHeight: 430
+    title: "radioQ"
+    width: 900; height: 590
+    minimumWidth: 620; minimumHeight: 400
+    font.family: "Noto Sans"
+    font.pixelSize: 13
     color: theme.background
     Material.theme: theme.light ? Material.Light : Material.Dark
     Material.accent: theme.accent
@@ -28,12 +30,12 @@ ApplicationWindow {
     Shortcut { sequence: "Up"; enabled: !search.activeFocus && !add.opened && !country.activeFocus; onActivated: { list.forceActiveFocus(); list.decrementCurrentIndex() } }
     Shortcut { sequence: "Return"; enabled: list.activeFocus; onActivated: backend.play(list.currentIndex) }
     component Rule: Rectangle { color: win.line; implicitHeight: 1 }
-    component Caption: Label { color: win.muted; font.pixelSize: 15 }
+    component Caption: Label { color: win.muted; font.pixelSize: 12 }
     component Logo: Rectangle {
         property var entry: ({})
         color: Qt.alpha(theme.foreground, .10)
         radius: theme.radius
-        Label { anchors.centerIn: parent; width: parent.width - 8; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; text: (parent.entry.name || "—").slice(0, 12); font.bold: true; font.pixelSize: Math.min(22, parent.width / 4) }
+        Label { anchors.centerIn: parent; width: parent.width - 8; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; text: (parent.entry.name || "—").slice(0, 12); font.bold: true; font.pixelSize: Math.min(16, parent.width / 4) }
         Image { anchors.fill: parent; source: parent.entry.favicon || ""; fillMode: Image.PreserveAspectFit; asynchronous: true; visible: status === Image.Ready }
     }
     Item {
@@ -43,7 +45,7 @@ ApplicationWindow {
         ColumnLayout {
             anchors.fill: parent; spacing: 0
             RowLayout {
-                Layout.fillWidth: true; Layout.leftMargin: 24; Layout.rightMargin: 24
+                Layout.fillWidth: true; Layout.leftMargin: 14; Layout.rightMargin: 14
                 Repeater {
                     model: [qsTr("Favorites"), qsTr("Discover"), qsTr("Recently played")]
                     delegate: Button { id: tabButton
@@ -51,11 +53,12 @@ ApplicationWindow {
                         required property string modelData
                         text: modelData
                         flat: true
+                        implicitHeight: 34
                         font.bold: win.mode === index
                         onClicked: { win.mode = index; refresh() }
                         background: Rectangle {
                             color: tabButton.visualFocus ? Qt.alpha(theme.accent,.15) : "transparent"
-                            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 3; color: theme.accent; visible: win.mode === index }
+                            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: theme.accent; visible: win.mode === index }
                         }
                     }
                 }
@@ -67,19 +70,20 @@ ApplicationWindow {
                 Layout.fillWidth: true; Layout.fillHeight: true; spacing: 0
                 ColumnLayout {
                     Layout.preferredWidth: win.width * .55; Layout.fillHeight: true
-                    Layout.margins: 24; spacing: 12
+                    Layout.margins: 14; spacing: 8
                     RowLayout {
                         Layout.fillWidth: true
-                        TextField { id: search; Layout.fillWidth: true; placeholderText: qsTr("Search stations"); onTextEdited: debounce.restart(); onAccepted: refresh() }
+                        TextField { id: search; implicitHeight: 36; Layout.fillWidth: true; placeholderText: qsTr("Search stations"); onTextEdited: debounce.restart(); onAccepted: refresh() }
                         ComboBox {
                             id: country
+                            implicitHeight: 36
                             textRole: "label"; valueRole: "code"
-                            model: [{label:qsTr("All countries"),code:""},{label:qsTr("Austria"),code:"AT"},{label:qsTr("Germany"),code:"DE"},{label:qsTr("United Kingdom"),code:"GB"},{label:qsTr("USA"),code:"US"}]
+                            model: [{label:qsTr("All countries"),code:""},{label:qsTr("Austria"),code:"AT"},{label:qsTr("Germany"),code:"DE"},{label:qsTr("Spain"),code:"ES"},{label:qsTr("United Kingdom"),code:"GB"},{label:qsTr("USA"),code:"US"}]
                             onActivated: refresh()
                         }
                     }
                     Timer { id: debounce; interval: 350; onTriggered: refresh() }
-                    Label { text: [qsTr("Favorites"),qsTr("Discover"),qsTr("Recently played")][win.mode]; font.pixelSize: 28; font.bold: true }
+                    Label { text: [qsTr("Favorites"),qsTr("Discover"),qsTr("Recently played")][win.mode]; font.pixelSize: 20; font.bold: true }
                     ListView {
                         id: list; objectName: "stations"
                         Layout.fillWidth: true; Layout.fillHeight: true; clip: true; focus: true
@@ -87,15 +91,15 @@ ApplicationWindow {
                         delegate: Rectangle {
                             required property var modelData
                             required property int index
-                            width: list.width; height: 76
+                            width: list.width; height: 54
                             color: "transparent"; radius: theme.radius
                             border.width: ListView.isCurrentItem ? 1 : 0; border.color: theme.accent
                             RowLayout {
-                                anchors.fill: parent; anchors.margins: 10; spacing: 18
-                                Logo { entry: modelData; Layout.preferredWidth: 54; Layout.preferredHeight: 54 }
+                                anchors.fill: parent; anchors.margins: 6; spacing: 10
+                                Logo { entry: modelData; Layout.preferredWidth: 38; Layout.preferredHeight: 38 }
                                 ColumnLayout {
                                     Layout.fillWidth: true; spacing: 3
-                                    Label { text: modelData.name || ""; font.pixelSize: 19; font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
+                                    Label { text: modelData.name || ""; font.pixelSize: 14; font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
                                     Caption { text: [modelData.country,modelData.tags].filter(Boolean).join(" · "); Layout.fillWidth: true; elide: Text.ElideRight }
                                 }
                                 Label { text: "▮▮▮"; color: theme.accent; visible: backend.playing && modelData.url_resolved === win.station.url_resolved }
@@ -109,30 +113,30 @@ ApplicationWindow {
                 }
                 Rectangle { Layout.fillHeight: true; Layout.preferredWidth: 1; color: win.line }
                 ColumnLayout {
-                    Layout.fillWidth: true; Layout.fillHeight: true; Layout.margins: 32; spacing: 20
-                    Item { Layout.preferredHeight: 30 }
+                    Layout.fillWidth: true; Layout.fillHeight: true; Layout.margins: 20; spacing: 12
+                    Item { Layout.preferredHeight: 12 }
                     Caption { text: qsTr("NOW PLAYING"); font.bold: true }
                     RowLayout {
-                        Layout.fillWidth: true; spacing: 20
-                        Logo { entry: win.station; Layout.preferredWidth: 88; Layout.preferredHeight: 88 }
+                        Layout.fillWidth: true; spacing: 12
+                        Logo { entry: win.station; Layout.preferredWidth: 64; Layout.preferredHeight: 64 }
                         ColumnLayout {
                             Layout.fillWidth: true
-                            Label { text: win.station.name || qsTr("Choose a station"); font.pixelSize: 28; font.bold: true; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                            Label { text: win.station.name || qsTr("Choose a station"); font.pixelSize: 20; font.bold: true; Layout.fillWidth: true; wrapMode: Text.Wrap }
                             Caption { text: win.station.country || ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
                         }
                     }
-                    Label { text: backend.title; font.pixelSize: 24; Layout.fillWidth: true; wrapMode: Text.Wrap; visible: text.length > 0 }
+                    Label { text: backend.title; font.pixelSize: 18; Layout.fillWidth: true; wrapMode: Text.Wrap; visible: text.length > 0 }
                     Caption { text: backend.status || (backend.playing ? qsTr("Live") : ""); Layout.fillWidth: true; wrapMode: Text.Wrap }
                     Item { Layout.fillHeight: true }
                 }
             }
             Rule { Layout.fillWidth: true }
             RowLayout {
-                Layout.fillWidth: true; Layout.preferredHeight: 88; Layout.leftMargin: 24; Layout.rightMargin: 24; spacing: 16
-                Logo { entry: win.station; Layout.preferredWidth: 48; Layout.preferredHeight: 48 }
-                ColumnLayout { Layout.fillWidth: true; Label { text: win.station.name || "omRadio"; font.bold: true; font.pixelSize: 19 } Caption { text: backend.playing ? qsTr("Live") : qsTr("Stopped") } }
-                Button { objectName: "playButton"; text: backend.playing ? "Ⅱ" : "▶"; Accessible.name: qsTr("Play or stop"); font.pixelSize: 26; onClicked: backend.toggle() }
-                Button { text: backend.favorite ? "♥" : "♡"; Accessible.name: qsTr("Toggle favorite"); font.pixelSize: 26; enabled: !!win.station.name; onClicked: backend.toggleFavorite() }
+                Layout.fillWidth: true; Layout.preferredHeight: 60; Layout.leftMargin: 14; Layout.rightMargin: 14; spacing: 10
+                Logo { entry: win.station; Layout.preferredWidth: 38; Layout.preferredHeight: 38 }
+                ColumnLayout { Layout.fillWidth: true; Label { text: win.station.name || "radioQ"; font.bold: true; font.pixelSize: 14 } Caption { text: backend.playing ? qsTr("Live") : qsTr("Stopped") } }
+                Button { objectName: "playButton"; text: backend.playing ? "Ⅱ" : "▶"; Accessible.name: qsTr("Play or stop"); font.pixelSize: 20; onClicked: backend.toggle() }
+                Button { text: backend.favorite ? "♥" : "♡"; Accessible.name: qsTr("Toggle favorite"); font.pixelSize: 20; enabled: !!win.station.name; onClicked: backend.toggleFavorite() }
                 Item { Layout.fillWidth: true }
                 Label { text: "◖))"; font.pixelSize: 18 }
                 Slider { Layout.preferredWidth: 150; from: 0; to: 1; value: backend.volume; onMoved: backend.volume = value; Accessible.name: qsTr("Volume") }

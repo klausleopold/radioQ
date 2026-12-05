@@ -163,7 +163,7 @@ QMap<QString, bool> translatables(const QString &folder, QStringList *problems) 
 
 } // namespace
 
-class omRadioTests : public QObject {
+class radioQTests : public QObject {
     Q_OBJECT
 
 private slots:
@@ -405,5 +405,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(omRadioTests)
-#include "omradio_tests.moc"
+QTEST_MAIN(radioQTests)
+#include "radioq_tests.moc"

@@ -9,7 +9,10 @@
 
 Backend::Backend(QObject *parent, bool persistent) : QObject(parent) {
     if (persistent) {
-        settings = std::make_unique<QSettings>("omRadio", "omRadio");
+        settings = std::make_unique<QSettings>("radioQ", "radioQ");
+        QSettings legacy("omRadio", "omRadio");
+        for (const auto &key : {"favorites", "recent", "volume"})
+            if (!settings->contains(key) && legacy.contains(key)) settings->setValue(key, legacy.value(key));
         favorites = settings->value("favorites").toList();
         recent = settings->value("recent").toList();
         level = settings->value("volume", .7).toDouble();
@@ -35,9 +38,9 @@ void Backend::browse(int mode, const QString &query, const QString &country) {
         emit changed(); return;
     }
     QUrl url("https://de1.api.radio-browser.info/json/stations/search");
-    QUrlQuery q; q.addQueryItem("name",query); q.addQueryItem("countrycode",country);
+    QUrlQuery q; if (!query.isEmpty()) q.addQueryItem("name",query); if (!country.isEmpty()) q.addQueryItem("countrycode",country);
     q.addQueryItem("hidebroken","true"); q.addQueryItem("order","votes"); q.addQueryItem("reverse","true"); q.addQueryItem("limit","100"); url.setQuery(q);
-    QNetworkRequest req(url); req.setRawHeader("User-Agent","omRadio/0.1"); req.setTransferTimeout(15000);
+    QNetworkRequest req(url); req.setRawHeader("User-Agent","radioQ/0.1"); req.setTransferTimeout(15000);
     message=tr("Searching…"); emit changed();
     auto *reply=network.get(req);
     connect(reply,&QNetworkReply::finished,this,[this,reply,request]{

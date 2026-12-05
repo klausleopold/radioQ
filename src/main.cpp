@@ -1,4 +1,4 @@
-// omradio — one line on what it does.
+// radioq — one line on what it does.
 
 #include <QGuiApplication>
 #include <QIcon>
@@ -16,14 +16,14 @@
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
-    app.setApplicationName("omradio");
+    app.setApplicationName("radioq");
     app.setApplicationVersion("0.1.0");
 
-    // Matches the window to omradio.desktop, so the compositor (Wayland app_id)
+    // Matches the window to radioq.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
     // a run from build/, and needs qt6-svg's icon engine.
-    app.setDesktopFileName("omradio");
-    app.setWindowIcon(QIcon::fromTheme("omradio", QIcon(":/omradio.svg")));
+    app.setDesktopFileName("radioq");
+    app.setWindowIcon(QIcon::fromTheme("radioq", QIcon(":/radioq.svg")));
 
     QQuickStyle::setStyle("Material");
 

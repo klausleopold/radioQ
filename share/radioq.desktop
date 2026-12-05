@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=omRadio
+Name=radioQ
 Comment=Internet radio
-Exec=omradio
-Icon=omradio
+Exec=radioq
+Icon=radioq
 Terminal=false
 Categories=AudioVideo;Audio;
-StartupWMClass=omradio
+StartupWMClass=radioq
