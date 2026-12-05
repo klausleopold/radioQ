@@ -98,10 +98,8 @@ ApplicationWindow {
     }
     component Rule: Rectangle { color: win.line; implicitHeight: 1 }
     component Caption: Label { color: win.muted; font.pixelSize: 12 }
-    component Logo: Rectangle {
+    component Logo: Item {
         property var entry: ({})
-        color: Qt.alpha(theme.foreground, .10)
-        radius: theme.radius
         Label { visible: logoImage.status !== Image.Ready; anchors.centerIn: parent; width: parent.width - 8; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; text: (parent.entry.name || "—").slice(0, 12); font.bold: true; font.pixelSize: Math.min(16, parent.width / 4) }
         Image { id: logoImage; anchors.fill: parent; source: { let revision = backend.stations; return backend.cover(parent.entry) }
             fillMode: Image.PreserveAspectFit; asynchronous: true; visible: status === Image.Ready }
