@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QNetworkReply>
 #include <QUrlQuery>
+#include <QRegularExpression>
 #include <QMediaMetaData>
 #include <algorithm>
 
@@ -104,6 +105,41 @@ void Backend::setCover(const QVariantMap &station, const QString &url) {
 void Backend::findCovers(const QVariantMap &station) {
     const int request = ++coverGeneration;
     candidates.clear(); emit coversChanged();
+    auto add = [this,request](const QUrl &image) {
+        if (request != coverGeneration || !QStringList{"http","https"}.contains(image.scheme()) || image.host().isEmpty()) return;
+        const QString value = image.toString();
+        if (!candidates.contains(value)) { candidates.append(value); emit coversChanged(); }
+    };
+    add(QUrl(station.value("favicon").toString()));
+    const QUrl homepage(station.value("homepage").toString());
+    if (QStringList{"http","https"}.contains(homepage.scheme()) && !homepage.host().isEmpty()) {
+        QNetworkRequest page(homepage); page.setTransferTimeout(10000);
+        page.setRawHeader("User-Agent","radioQ/0.1");
+        auto *site = network.get(page);
+        connect(site,&QNetworkReply::finished,this,[site,add] {
+            if (site->error() == QNetworkReply::NoError) {
+                const QString html = QString::fromUtf8(site->read(1024*1024));
+                const QRegularExpression tags("<(?:link|meta|img)\\b[^>]*>", QRegularExpression::CaseInsensitiveOption);
+                const QRegularExpression attrs("([a-zA-Z:_-]+)\\s*=\\s*([\"']) (.*?)\\2", QRegularExpression::CaseInsensitiveOption);
+                auto it = tags.globalMatch(html);
+                while(it.hasNext()) {
+                    const auto tag = it.next().captured();
+                    auto re = attrs; re.setPattern(re.pattern().replace(") (", ")("));
+                    QMap<QString,QString> a;
+                    auto pairs = re.globalMatch(tag);
+                    while(pairs.hasNext()) { auto m=pairs.next(); a[m.captured(1).toLower()]=m.captured(3); }
+                    const auto rel=a.value("rel").toLower(), prop=a.value("property").toLower();
+                    QString image;
+                    if(rel.contains("icon")) image=a.value("href");
+                    else if(prop=="og:image" || a.value("name")=="twitter:image") image=a.value("content");
+                    else if((a.value("class")+" "+a.value("alt")+" "+a.value("src")).contains("logo",Qt::CaseInsensitive)) image=a.value("src");
+                    if(!image.isEmpty()) add(site->url().resolved(QUrl(image.replace("&amp;","&"))));
+                }
+                add(site->url().resolved(QUrl("/favicon.ico")));
+            }
+            site->deleteLater();
+        });
+    }
     QUrl url("https://de1.api.radio-browser.info/json/stations/search");
     QUrlQuery query; query.addQueryItem("name",station.value("name").toString().section('|',0,0).trimmed());
     query.addQueryItem("limit","50"); url.setQuery(query);

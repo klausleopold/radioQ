@@ -76,8 +76,10 @@ ApplicationWindow {
         id: quiet
         property string hint: text
         property string keyHint: ""
-        ToolTip.visible: hovered || visualFocus
-        ToolTip.delay: 350
+        hoverEnabled: true
+        ToolTip.visible: quiet.hovered || quiet.visualFocus
+        ToolTip.delay: 150
+        ToolTip.timeout: -1
         ToolTip.text: hint + (keyHint ? " (" + keyHint + ")" : "")
         implicitHeight: 28
         padding: 5
@@ -234,28 +236,30 @@ ApplicationWindow {
         anchors.centerIn: parent
         modal: true; focus: true
         standardButtons: Dialog.Close
-        onOpened: { coverUrl.text = backend.cover(entry); coverUrl.forceActiveFocus() }
+        onOpened: { coverUrl.text = backend.cover(entry); custom.checked = false; backend.findCovers(entry); coverList.forceActiveFocus() }
         Shortcut { sequence: keys.coverRefresh; enabled: coverDialog.opened; onActivated: backend.findCovers(coverDialog.entry) }
         Shortcut { sequence: keys.coverReset; enabled: coverDialog.opened; onActivated: { backend.setCover(coverDialog.entry,""); coverUrl.text = backend.cover(coverDialog.entry) } }
         ColumnLayout {
             Label { text: coverDialog.entry.name || "" }
             RowLayout {
-                TextField { id: coverUrl; Layout.preferredWidth: 260; placeholderText: qsTr("Image URL or local path"); onAccepted: backend.setCover(coverDialog.entry,text) }
-                QuietButton { text: "✓"; hint: qsTr("Apply cover"); keyHint: "Enter"; Accessible.name: hint; onClicked: backend.setCover(coverDialog.entry,coverUrl.text) }
+                TextField { id: coverUrl; visible: custom.checked; Layout.preferredWidth: 260; placeholderText: qsTr("Image URL or local path"); onAccepted: backend.setCover(coverDialog.entry,text) }
+                QuietButton { visible: custom.checked; text: "✓"; hint: qsTr("Apply cover"); keyHint: "Enter"; Accessible.name: hint; onClicked: backend.setCover(coverDialog.entry,coverUrl.text) }
                 QuietButton { text: "↻"; hint: qsTr("Refresh cover"); keyHint: keys.coverRefresh; Accessible.name: hint; onClicked: backend.findCovers(coverDialog.entry) }
                 QuietButton { text: "↶"; hint: qsTr("Restore default"); keyHint: keys.coverReset; Accessible.name: hint; onClicked: { backend.setCover(coverDialog.entry,""); coverUrl.text = backend.cover(coverDialog.entry) } }
             }
-            ListView {
+            CheckBox { id: custom; text: qsTr("Custom image") }
+            Label { text: qsTr("Choose a station logo"); font.bold: true }
+            GridView {
                 id: coverList
-                Layout.fillWidth: true; Layout.preferredHeight: 180
+                Layout.preferredWidth: 420; Layout.preferredHeight: 240
+                cellWidth: 104; cellHeight: 104
                 clip: true; model: backend.covers
+                Keys.onReturnPressed: if(currentIndex >= 0) backend.setCover(coverDialog.entry,backend.covers[currentIndex])
                 delegate: ItemDelegate {
                     required property var modelData
-                    width: coverList.width; height: 62
-                    contentItem: RowLayout {
-                        Image { source: modelData; Layout.preferredWidth: 54; Layout.preferredHeight: 54; fillMode: Image.PreserveAspectFit; asynchronous: true }
-                        Label { text: modelData; Layout.fillWidth: true; elide: Text.ElideRight }
-                    }
+                    width: 100; height: 100
+                    highlighted: GridView.isCurrentItem
+                    contentItem: Image { source: modelData; fillMode: Image.PreserveAspectFit; asynchronous: true }
                     onClicked: { backend.setCover(coverDialog.entry,modelData); coverUrl.text = modelData }
                 }
             }
