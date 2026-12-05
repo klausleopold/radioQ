@@ -58,6 +58,7 @@ ApplicationWindow {
     readonly property bool browsingFilters: countryPopup.opened || regionPopup.opened || genreFlow.activeFocus || regionButton.activeFocus || genreButton.activeFocus
 
     property int mode: 0
+    property bool keyboardNavigation: false
     property color muted: Qt.alpha(theme.foreground, 0.65)
     property color line: Qt.alpha(theme.foreground, 0.24)
     property var station: backend.current
@@ -68,8 +69,8 @@ ApplicationWindow {
     Shortcut { sequence: keys.play; enabled: !browsingFilters && !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !coverDialog.opened; onActivated: backend.toggle() }
     Shortcut { enabled: !preferences.opened && !coverDialog.opened; sequence: keys.add; onActivated: add.open() }
     Shortcut { enabled: !preferences.opened && !coverDialog.opened; sequence: keys.help; onActivated: help.open() }
-    Shortcut { sequence: keys.down; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus && !browsingFilters; onActivated: { list.forceActiveFocus(); list.incrementCurrentIndex() } }
-    Shortcut { sequence: keys.up; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus && !browsingFilters; onActivated: { list.forceActiveFocus(); list.decrementCurrentIndex() } }
+    Shortcut { sequence: keys.down; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus && !browsingFilters; onActivated: { keyboardNavigation = true; list.forceActiveFocus(); list.incrementCurrentIndex() } }
+    Shortcut { sequence: keys.up; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus && !browsingFilters; onActivated: { keyboardNavigation = true; list.forceActiveFocus(); list.decrementCurrentIndex() } }
     Shortcut { sequence: keys.select; enabled: list.activeFocus && !preferences.opened && !coverDialog.opened; onActivated: backend.play(list.currentIndex) }
     Shortcut { sequence: keys.favorite; enabled: !browsingFilters && !preferences.opened && !add.opened && !help.opened && !coverDialog.opened; onActivated: { if (win.mode === 1) { if (list.currentIndex >= 0 && list.currentIndex < backend.stations.length) backend.toggleStationFavorite(backend.stations[list.currentIndex]) } else backend.toggleFavorite() } }
     Shortcut { sequence: keys.settings; onActivated: preferences.open() }
@@ -135,6 +136,17 @@ ApplicationWindow {
     }
     Item {
         anchors.fill: parent
+        HoverHandler {
+            // Track scene position, not delegate movement during keyboard scrolling.
+            property point lastPosition: Qt.point(-1, -1)
+            onPointChanged: {
+                const position = point.scenePosition
+                if (hovered && (position.x !== lastPosition.x || position.y !== lastPosition.y)) {
+                    lastPosition = position
+                    win.keyboardNavigation = false
+                }
+            }
+        }
         LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
         LayoutMirroring.childrenInherit: true
         ColumnLayout {
@@ -349,7 +361,7 @@ ApplicationWindow {
                             readonly property bool live: backend.playing && modelData.url_resolved === win.station.url_resolved
                             HoverHandler {
                                 id: rowHover
-                                onHoveredChanged: if (hovered && infoPanel.visible) infoPanel.entry = stationRow.modelData
+                                onHoveredChanged: if (hovered && !win.keyboardNavigation && infoPanel.visible) infoPanel.entry = stationRow.modelData
                             }
                             color: ListView.isCurrentItem ? Qt.alpha(theme.accent,.10) : "transparent"; radius: Math.min(4,theme.radius)
                             border.width: ListView.isCurrentItem ? 1 : 0; border.color: theme.accent
@@ -367,7 +379,7 @@ ApplicationWindow {
                                 anchors.fill: parent
                                 preventStealing: win.mode === 0
                                 property real startY
-                                onPressed: mouse => { startY = mouse.y; list.currentIndex = index; list.forceActiveFocus(); if (infoPanel.visible) infoPanel.entry = modelData }
+                                onPressed: mouse => { win.keyboardNavigation = false; startY = mouse.y; list.currentIndex = index; list.forceActiveFocus(); if (infoPanel.visible) infoPanel.entry = modelData }
                                 onReleased: mouse => {
                                     const delta = mouse.y-startY
                                     if (win.mode === 0 && Math.abs(delta)>20)
@@ -378,10 +390,10 @@ ApplicationWindow {
                                 objectName: "stationPlay"
                                 anchors.left: parent.left; anchors.leftMargin: 6; anchors.verticalCenter: parent.verticalCenter
                                 width: 28; text: "▶"
-                                visible: stationRow.live || rowHover.hovered || (list.activeFocus && list.currentIndex === index) || hovered || activeFocus
+                                visible: stationRow.live || (!win.keyboardNavigation && (rowHover.hovered || hovered)) || (list.activeFocus && list.currentIndex === index) || activeFocus
                                 hint: qsTr("Play station"); keyHint: keys.select; Accessible.name: hint
                                 contentItem: Label { text: "▶"; color: stationRow.live ? theme.accent : win.muted; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                                onClicked: { list.currentIndex = index; list.forceActiveFocus(); backend.play(index) }
+                                onClicked: { win.keyboardNavigation = false; list.currentIndex = index; list.forceActiveFocus(); backend.play(index) }
                             }
                             QuietButton {
                                 anchors.right: parent.right; anchors.rightMargin: 5; anchors.verticalCenter: parent.verticalCenter

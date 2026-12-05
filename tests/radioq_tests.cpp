@@ -430,6 +430,27 @@ private slots:
         QVERIFY(backend.current().isEmpty());
         QCOMPARE(stations->property("currentIndex").toInt(), 0);
 
+        backend.addStation("Second station", "https://example.invalid/second");
+        QTRY_COMPARE(stations->property("count").toInt(), 2);
+        stations->forceActiveFocus();
+        stations->setProperty("currentIndex", 0);
+        auto *firstRow = stations->property("currentItem").value<QQuickItem *>();
+        QVERIFY(firstRow);
+        auto *firstPlay = item(firstRow, "stationPlay");
+        QVERIFY(firstPlay);
+        const auto hoverPosition = firstRow->mapToScene(QPointF(160, 20)).toPoint();
+        QTest::mouseMove(window, hoverPosition);
+        QTRY_VERIFY(firstPlay->isVisible());
+        QTest::keyClick(window, Qt::Key_Down);
+        QTRY_COMPARE(stations->property("currentIndex").toInt(), 1);
+        QTRY_VERIFY(!firstPlay->isVisible());
+        auto *nextPlay = item(stations->property("currentItem").value<QQuickItem *>(), "stationPlay");
+        QVERIFY(nextPlay);
+        QVERIFY(nextPlay->isVisible());
+        QTest::mouseMove(window, hoverPosition + QPoint(8, 0));
+        QTRY_VERIFY(firstPlay->isVisible());
+        QTest::keyClick(window, Qt::Key_Up);
+        QTRY_COMPARE(stations->property("currentIndex").toInt(), 0);
         auto *sidebar = item(window->contentItem(), "infoSidebar");
         QVERIFY(sidebar);
         QVERIFY(!sidebar->isVisible());
