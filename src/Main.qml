@@ -54,7 +54,7 @@ ApplicationWindow {
     Shortcut { sequence: keys.down; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus && !countryPopup.opened; onActivated: { list.forceActiveFocus(); list.incrementCurrentIndex() } }
     Shortcut { sequence: keys.up; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus && !countryPopup.opened; onActivated: { list.forceActiveFocus(); list.decrementCurrentIndex() } }
     Shortcut { sequence: keys.select; enabled: list.activeFocus && !preferences.opened && !coverDialog.opened; onActivated: backend.play(list.currentIndex) }
-    Shortcut { sequence: keys.favorite; enabled: !preferences.opened && !add.opened && !help.opened && !coverDialog.opened; onActivated: backend.toggleFavorite() }
+    Shortcut { sequence: keys.favorite; enabled: !countryPopup.opened && !preferences.opened && !add.opened && !help.opened && !coverDialog.opened; onActivated: { if (win.mode === 1) { if (list.currentIndex >= 0 && list.currentIndex < backend.stations.length) backend.toggleStationFavorite(backend.stations[list.currentIndex]) } else backend.toggleFavorite() } }
     Shortcut { sequence: keys.settings; onActivated: preferences.open() }
     readonly property bool usableKeys: !search.activeFocus && !preferences.opened && !add.opened && !help.opened && !coverDialog.opened && !countryPopup.opened
     function moveStation(from,to) {

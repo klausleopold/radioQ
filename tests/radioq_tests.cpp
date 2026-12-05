@@ -439,6 +439,15 @@ private slots:
         QTest::keyClick(window, Qt::Key_I, Qt::ControlModifier);
         QTRY_VERIFY(!sidebar->isVisible());
 
+        // Use the deterministic local station list to exercise Discover's shortcut.
+        const auto selected = backend.stations().first().toMap();
+        QVERIFY(backend.isFavorite(selected));
+        window->setProperty("mode", 1);
+        QTest::keyClick(window, Qt::Key_B, Qt::ControlModifier);
+        QTRY_VERIFY(!backend.isFavorite(selected));
+        QVERIFY(backend.current().isEmpty());
+        window->setProperty("mode", 0);
+
         auto *help = window->findChild<QObject *>("help");
         QTest::keyClick(window, Qt::Key_F1);
         QTRY_VERIFY(help->property("opened").toBool());

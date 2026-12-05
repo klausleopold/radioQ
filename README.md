@@ -19,7 +19,7 @@ The CLI player is independent of the GUI player.
 Settings offers Light, Dark, Follow system and Omarchy / system theme.
 Theme choice and editable shortcuts persist across restarts.
 Defaults: Ctrl+F search, Space play/stop, Up/Down navigate, Return play selected,
-Ctrl+D add station, Ctrl+B favorite, Ctrl+, settings, F1 help, Ctrl+Q quit.
+Ctrl+D add station, Ctrl+B favorite (selected station in Discover, playing station otherwise), Ctrl+, settings, F1 help, Ctrl+Q quit.
 
 Click a station to select it; click its leading play triangle or press Return to play.
 The accent-colored triangle identifies the playing station. Open station metadata via ⓘ or Ctrl+I; the separate window follows selection and hover.
