@@ -279,15 +279,25 @@ ApplicationWindow {
         anchors.centerIn: parent
         modal: true; focus: true
         standardButtons: Dialog.Close
-        onOpened: { coverUrl.text = backend.cover(entry); custom.checked = false; backend.findCovers(entry); coverList.forceActiveFocus() }
-        Shortcut { sequence: keys.coverRefresh; enabled: coverDialog.opened; onActivated: backend.findCovers(coverDialog.entry) }
+        onOpened: { coverUrl.text = backend.cover(entry); custom.checked = false; coverKeywords.text = (entry.name || "").split("|")[0].trim() + " logo"; backend.findCovers(entry); coverKeywords.forceActiveFocus(); coverKeywords.selectAll() }
+        Shortcut { sequence: keys.coverRefresh; enabled: coverDialog.opened; onActivated: backend.findCovers(coverDialog.entry,coverKeywords.text) }
         Shortcut { sequence: keys.coverReset; enabled: coverDialog.opened; onActivated: { backend.setCover(coverDialog.entry,""); coverUrl.text = backend.cover(coverDialog.entry) } }
         ColumnLayout {
             Label { text: coverDialog.entry.name || "" }
             RowLayout {
+                Layout.fillWidth: true
+                TextField {
+                    id: coverKeywords
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Search images by keywords")
+                    onAccepted: { backend.findCovers(coverDialog.entry,text); coverList.forceActiveFocus() }
+                }
+                QuietButton { text: "⌕"; hint: qsTr("Search images by keywords"); keyHint: keys.coverRefresh; Accessible.name: hint; onClicked: { backend.findCovers(coverDialog.entry,coverKeywords.text); coverList.forceActiveFocus() } }
+            }
+            RowLayout {
                 TextField { id: coverUrl; visible: custom.checked; Layout.preferredWidth: 260; placeholderText: qsTr("Image URL or local path"); onAccepted: backend.setCover(coverDialog.entry,text) }
                 QuietButton { visible: custom.checked; text: "✓"; hint: qsTr("Apply cover"); keyHint: "Enter"; Accessible.name: hint; onClicked: backend.setCover(coverDialog.entry,coverUrl.text) }
-                QuietButton { text: "↻"; hint: qsTr("Refresh cover"); keyHint: keys.coverRefresh; Accessible.name: hint; onClicked: backend.findCovers(coverDialog.entry) }
+
                 QuietButton { text: "↶"; hint: qsTr("Restore default"); keyHint: keys.coverReset; Accessible.name: hint; onClicked: { backend.setCover(coverDialog.entry,""); coverUrl.text = backend.cover(coverDialog.entry) } }
             }
             CheckBox { id: custom; text: qsTr("Custom image") }

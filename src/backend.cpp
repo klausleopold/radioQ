@@ -144,7 +144,8 @@ void Backend::setCover(const QVariantMap &station, const QString &url) {
     }
     save(); emit changed();
 }
-void Backend::findCovers(const QVariantMap &station) {
+void Backend::findCovers(const QVariantMap &station, const QString &keywords) {
+    const QString term = keywords.trimmed().isEmpty() ? station.value("name").toString().section('|',0,0).trimmed() : keywords.trimmed();
     const int request = ++coverGeneration;
     candidates.clear(); emit coversChanged();
     auto add = [this,request](const QUrl &image) {
@@ -153,6 +154,30 @@ void Backend::findCovers(const QVariantMap &station) {
         if (!candidates.contains(value)) { candidates.append(value); emit coversChanged(); }
     };
     add(QUrl(station.value("favicon").toString()));
+    // Search a public image catalogue as well as the radio station directory.
+    if (!term.isEmpty()) {
+        QUrl commons("https://commons.wikimedia.org/w/api.php");
+        QUrlQuery q;
+        for (const auto &pair : QList<QPair<QString,QString>>{
+            {"action","query"},{"generator","search"},{"gsrsearch",keywords.trimmed().isEmpty() ? term + " logo" : term},
+            {"gsrnamespace","6"},{"gsrlimit","30"},{"prop","imageinfo"},
+            {"iiprop","url"},{"iiurlwidth","256"},{"format","json"}})
+            q.addQueryItem(pair.first,pair.second);
+        commons.setQuery(q);
+        QNetworkRequest req(commons);
+        req.setRawHeader("User-Agent","radioQ/0.1"); req.setTransferTimeout(15000);
+        auto *images = network.get(req);
+        connect(images,&QNetworkReply::finished,this,[images,add] {
+            if (images->error()==QNetworkReply::NoError) {
+                auto pages=QJsonDocument::fromJson(images->readAll()).object().value("query").toObject().value("pages").toObject();
+                for (const auto &page : pages) {
+                    auto info=page.toObject().value("imageinfo").toArray();
+                    if (!info.isEmpty()) add(QUrl(info.first().toObject().value("thumburl").toString()));
+                }
+            }
+            images->deleteLater();
+        });
+    }
     const QUrl homepage(station.value("homepage").toString());
     if (QStringList{"http","https"}.contains(homepage.scheme()) && !homepage.host().isEmpty()) {
         QNetworkRequest page(homepage); page.setTransferTimeout(10000);
@@ -183,7 +208,7 @@ void Backend::findCovers(const QVariantMap &station) {
         });
     }
     QUrl url("https://de1.api.radio-browser.info/json/stations/search");
-    QUrlQuery query; query.addQueryItem("name",station.value("name").toString().section('|',0,0).trimmed());
+    QUrlQuery query; query.addQueryItem("name",term);
     query.addQueryItem("limit","50"); url.setQuery(query);
     QNetworkRequest req(url); req.setRawHeader("User-Agent","radioQ/0.1"); req.setTransferTimeout(15000);
     auto *reply = network.get(req);

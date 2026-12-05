@@ -36,7 +36,7 @@ public:
     Q_INVOKABLE void addStation(const QString &name, const QString &url);
     Q_INVOKABLE void moveFavorite(int from, int to);
     Q_INVOKABLE void setCover(const QVariantMap &station, const QString &url);
-    Q_INVOKABLE void findCovers(const QVariantMap &station);
+    Q_INVOKABLE void findCovers(const QVariantMap &station, const QString &keywords = {});
     Q_INVOKABLE QString cover(const QVariantMap &station) const;
     Q_PROPERTY(QVariantList covers READ covers NOTIFY coversChanged)
     QVariantList covers() const { return candidates; }
