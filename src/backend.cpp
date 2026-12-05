@@ -71,6 +71,8 @@ void Backend::loadRegions(const QString &country) {
 }
 void Backend::browse(int mode, const QString &query, const QString &country, const QString &region, const QString &genre) {
     tab=mode; filter=query; nation=country; const int request=++generation;
+    for (auto *reply : searchReplies) { reply->disconnect(this); reply->abort(); reply->deleteLater(); }
+    searchReplies.clear();
     shown.clear(); message.clear();
     if(mode!=1) {
         for(const auto &v : mode==0 ? favorites : recent) {
@@ -93,7 +95,9 @@ void Backend::browse(int mode, const QString &query, const QString &country, con
         q.addQueryItem("hidebroken","true"); q.addQueryItem("order","votes"); q.addQueryItem("reverse","true"); q.addQueryItem("limit","100"); url.setQuery(q);
         QNetworkRequest req(url); req.setRawHeader("User-Agent","radioQ/0.1"); req.setTransferTimeout(15000);
         auto *reply=network.get(req);
+        searchReplies.insert(reply);
         connect(reply,&QNetworkReply::finished,this,[this,reply,request,remaining,successes]{
+            searchReplies.remove(reply);
             if(request==generation) {
                 if(reply->error()==QNetworkReply::NoError) {
                     ++*successes;
@@ -215,13 +219,13 @@ void Backend::findCovers(const QVariantMap &station, const QString &keywords) {
             if (site->error() == QNetworkReply::NoError) {
                 const QString html = QString::fromUtf8(site->read(1024*1024));
                 const QRegularExpression tags("<(?:link|meta|img)\\b[^>]*>", QRegularExpression::CaseInsensitiveOption);
-                const QRegularExpression attrs("([a-zA-Z:_-]+)\\s*=\\s*([\"']) (.*?)\\2", QRegularExpression::CaseInsensitiveOption);
+                static const QRegularExpression attrs("([a-zA-Z:_-]+)\\s*=\\s*([\"'])(.*?)\\2", QRegularExpression::CaseInsensitiveOption);
                 auto it = tags.globalMatch(html);
                 while(it.hasNext()) {
                     const auto tag = it.next().captured();
-                    auto re = attrs; re.setPattern(re.pattern().replace(") (", ")("));
+                    
                     QMap<QString,QString> a;
-                    auto pairs = re.globalMatch(tag);
+                    auto pairs = attrs.globalMatch(tag);
                     while(pairs.hasNext()) { auto m=pairs.next(); a[m.captured(1).toLower()]=m.captured(3); }
                     const auto rel=a.value("rel").toLower(), prop=a.value("property").toLower();
                     QString image;

@@ -1,5 +1,7 @@
 #pragma once
 #include <QObject>
+#include <QSet>
+#include <QNetworkReply>
 #include <QVariantList>
 #include <QNetworkAccessManager>
 #include <QSettings>
@@ -59,6 +61,7 @@ private:
     bool loadingRegions = false;
     int coverGeneration = 0;
     QNetworkAccessManager network;
+    QSet<QNetworkReply *> searchReplies;
     std::unique_ptr<QSettings> settings;
     std::unique_ptr<QAudioOutput> output;
     std::unique_ptr<QMediaPlayer> player;

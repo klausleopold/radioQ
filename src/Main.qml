@@ -132,6 +132,7 @@ ApplicationWindow {
         property var entry: ({})
         Label { visible: logoImage.status !== Image.Ready; anchors.centerIn: parent; width: parent.width - 8; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; text: (parent.entry.name || "—").slice(0, 12); font.bold: true; font.pixelSize: Math.min(16, parent.width / 4) }
         Image { id: logoImage; anchors.fill: parent; source: { let revision = backend.stations; return backend.cover(parent.entry) }
+            sourceSize.width: Math.ceil(width * 2); sourceSize.height: Math.ceil(height * 2)
             fillMode: Image.PreserveAspectFit; asynchronous: true; visible: status === Image.Ready }
     }
     Item {
