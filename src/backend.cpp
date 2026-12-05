@@ -23,7 +23,7 @@ Backend::Backend(QObject *parent, bool persistent) : QObject(parent) {
 }
 bool Backend::playing() const { return player && player->playbackState() == QMediaPlayer::PlayingState; }
 QString Backend::title() const { return player ? player->metaData().stringValue(QMediaMetaData::Title) : QString(); }
-bool Backend::favorite() const { return !active.isEmpty() && favorites.contains(active); }
+bool Backend::favorite() const { return !active.isEmpty() && isFavorite(active); }
 void Backend::save() {
     if (settings) { settings->setValue("covers", overrides); settings->setValue("favorites", favorites); settings->setValue("recent", recent); settings->setValue("volume",level); }
 }
@@ -71,7 +71,20 @@ void Backend::start(const QVariantMap &station) {
 }
 void Backend::play(int index) { if(index>=0 && index<shown.size()) start(shown.at(index).toMap()); }
 void Backend::toggle() { if(player) { if(playing()) player->stop(); else {message.clear();player->play();} } else if(!shown.isEmpty()) play(0); }
-void Backend::toggleFavorite() { if(active.isEmpty()) return; if(favorite()) favorites.removeAll(active); else favorites.prepend(active); save(); if(tab==0) browse(tab,filter,nation); else emit changed(); }
+bool Backend::isFavorite(const QVariantMap &station) const {
+    return std::any_of(favorites.begin(), favorites.end(), [&](const QVariant &v) {
+        return v.toMap().value("url_resolved").toString() == station.value("url_resolved").toString();
+    });
+}
+void Backend::toggleStationFavorite(const QVariantMap &station) {
+    if (station.value("url_resolved").toString().isEmpty()) return;
+    if (isFavorite(station)) favorites.removeIf([&](const QVariant &v) {
+        return v.toMap().value("url_resolved").toString() == station.value("url_resolved").toString();
+    });
+    else favorites.prepend(station);
+    save(); if(tab==0) browse(tab,filter,nation); else emit changed();
+}
+void Backend::toggleFavorite() { toggleStationFavorite(active); }
 void Backend::addStation(const QString &name,const QString &url) {
     QUrl u(url); if(name.trimmed().isEmpty() || !u.isValid() || !QStringList{"http","https"}.contains(u.scheme()) || u.host().isEmpty()) return;
     QVariantMap s{{"name",name.trimmed()},{"url_resolved",url},{"country",""},{"tags",""},{"favicon",""}};

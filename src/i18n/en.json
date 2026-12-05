@@ -8,7 +8,6 @@
   "Find stations in Discover and save them here.": "Find stations in Discover and save them here.",
   "Germany": "Germany",
   "Live": "Live",
-  "NOW PLAYING": "NOW PLAYING",
   "Name": "Name",
   "No stations found": "No stations found",
   "Play or stop": "Play or stop",
@@ -41,5 +40,8 @@
   "Image URL or local path": "Image URL or local path",
   "Apply cover": "Apply cover",
   "Custom image": "Custom image",
-  "Choose a station logo": "Choose a station logo"
+  "Choose a station logo": "Choose a station logo",
+  "Station": "Station",
+  "Country": "Country",
+  "Quality": "Quality"
 }

@@ -7,8 +7,8 @@ ApplicationWindow {
     id: win
     visible: true
     title: "radioQ"
-    width: 900; height: 590
-    minimumWidth: 620; minimumHeight: 400
+    width: 820; height: 460
+    minimumWidth: 520; minimumHeight: 320
     font.family: "Noto Sans"
     font.pixelSize: 13
     color: theme.background
@@ -111,16 +111,17 @@ ApplicationWindow {
         ColumnLayout {
             anchors.fill: parent; spacing: 0
             RowLayout {
-                Layout.fillWidth: true; Layout.leftMargin: 14; Layout.rightMargin: 14
+                Layout.fillWidth: true; Layout.leftMargin: 16; Layout.rightMargin: 16; Layout.topMargin: 8; Layout.bottomMargin: 6
                 Repeater {
                     model: [qsTr("Favorites"), qsTr("Discover"), qsTr("Recently played")]
                     delegate: QuietButton { id: tabButton
                         required property int index
                         required property string modelData
-                        text: modelData
+                        text: modelData + "   " + keyHint
+                        hint: modelData
                         keyHint: [keys.favoritesTab,keys.discoverTab,keys.recentTab][index]
                         flat: true
-                        implicitHeight: 28
+                        implicitHeight: 34
                         font.bold: win.mode === index
                         onClicked: { win.mode = index; refresh() }
                         background: Rectangle {
@@ -134,24 +135,29 @@ ApplicationWindow {
                 QuietButton { text: "+"; hint: qsTr("Add station"); keyHint: keys.add; Accessible.name: hint; onClicked: add.open() }
             }
             Rule { Layout.fillWidth: true }
-            RowLayout {
-                Layout.fillWidth: true; Layout.fillHeight: true; spacing: 0
-                ColumnLayout {
-                    Layout.preferredWidth: win.width * .55; Layout.fillHeight: true
-                    Layout.margins: 14; spacing: 8
+            ColumnLayout {
+                    Layout.fillWidth: true; Layout.fillHeight: true
+                    Layout.margins: 12; spacing: 6
                     RowLayout {
                         Layout.fillWidth: true
-                        TextField { id: search; implicitHeight: 36; Layout.fillWidth: true; placeholderText: qsTr("Search stations"); onTextEdited: debounce.restart(); onAccepted: refresh() }
+                        TextField { id: search; implicitHeight: 30; Layout.fillWidth: true; placeholderText: qsTr("Search stations"); onTextEdited: debounce.restart(); onAccepted: refresh() }
                         ComboBox {
                             id: country
-                            implicitHeight: 36
+                            implicitHeight: 30; Layout.preferredWidth: 150
                             textRole: "label"; valueRole: "code"
                             model: [{label:qsTr("All countries"),code:""},{label:qsTr("Austria"),code:"AT"},{label:qsTr("Germany"),code:"DE"},{label:qsTr("Spain"),code:"ES"},{label:qsTr("United Kingdom"),code:"GB"},{label:qsTr("USA"),code:"US"}]
                             onActivated: refresh()
                         }
                     }
                     Timer { id: debounce; interval: 350; onTriggered: refresh() }
-                    Label { text: [qsTr("Favorites"),qsTr("Discover"),qsTr("Recently played")][win.mode]; font.pixelSize: 20; font.bold: true }
+                    RowLayout {
+                        Layout.fillWidth: true; Layout.leftMargin: 10; Layout.rightMargin: 10; spacing: 10
+                        Caption { text: qsTr("Station"); Layout.fillWidth: true }
+                        Caption { text: qsTr("Country"); Layout.preferredWidth: 125; visible: win.width >= 650 }
+                        Caption { text: qsTr("Quality"); Layout.preferredWidth: 85; visible: win.width >= 740 }
+                        Item { Layout.preferredWidth: 28 }
+                        QuietButton { text: "✎"; hint: qsTr("Edit cover"); keyHint: keys.coverEdit; Accessible.name: hint; enabled: list.currentIndex >= 0 && list.count > 0; onClicked: openCover() }
+                    }
                     ListView {
                         id: list; objectName: "stations"
                         Layout.fillWidth: true; Layout.fillHeight: true; clip: true; focus: true
@@ -160,18 +166,17 @@ ApplicationWindow {
                             id: stationRow
                             required property var modelData
                             required property int index
-                            width: list.width; height: 54
-                            color: "transparent"; radius: theme.radius
+                            width: list.width; height: 46
+                            color: ListView.isCurrentItem ? Qt.alpha(theme.accent,.10) : "transparent"; radius: Math.min(4,theme.radius)
                             border.width: ListView.isCurrentItem ? 1 : 0; border.color: theme.accent
                             RowLayout {
                                 anchors.fill: parent; anchors.margins: 6; spacing: 10
-                                Logo { entry: modelData; Layout.preferredWidth: 38; Layout.preferredHeight: 38 }
-                                ColumnLayout {
-                                    Layout.fillWidth: true; spacing: 3
-                                    Label { text: modelData.name || ""; font.pixelSize: 14; font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
-                                    Caption { text: [modelData.country,modelData.tags].filter(Boolean).join(" · "); Layout.fillWidth: true; elide: Text.ElideRight }
-                                }
-                                Label { text: "▮▮▮"; color: theme.accent; visible: backend.playing && modelData.url_resolved === win.station.url_resolved }
+                                Logo { entry: modelData; Layout.preferredWidth: 85; Layout.preferredHeight: 34 }
+                                Label { text: modelData.name || ""; Layout.fillWidth: true; elide: Text.ElideRight }
+                                Caption { text: modelData.country || "—"; Layout.preferredWidth: 125; elide: Text.ElideRight; visible: win.width >= 650 }
+                                Caption { text: modelData.bitrate > 0 ? modelData.bitrate + " kbps" : "—"; Layout.preferredWidth: 85; visible: win.width >= 740 }
+                                Label { text: backend.playing && modelData.url_resolved === win.station.url_resolved ? "▂▅▇" : ""; color: theme.accent; Layout.preferredWidth: 28 }
+                                Item { Layout.preferredWidth: 32 }
                             }
                             Rule { anchors.bottom: parent.bottom; width: parent.width; visible: !parent.ListView.isCurrentItem }
                             MouseArea {
@@ -186,44 +191,28 @@ ApplicationWindow {
                                     else backend.play(index)
                                 }
                             }
+                            QuietButton {
+                                anchors.right: parent.right; anchors.rightMargin: 5; anchors.verticalCenter: parent.verticalCenter
+                                width: 32; text: { let revision = backend.stations; return backend.isFavorite(modelData) ? "★" : "☆" }
+                                hint: qsTr("Toggle favorite"); keyHint: ""
+                                Accessible.name: hint
+                                onClicked: backend.toggleStationFavorite(modelData)
+                            }
                         }
                         ScrollBar.vertical: ScrollBar {}
                         Caption { anchors.centerIn: parent; width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; visible: list.count === 0; text: backend.status || (win.mode === 0 ? qsTr("Find stations in Discover and save them here.") : qsTr("No stations found")) }
                     }
                 }
-                Rectangle { Layout.fillHeight: true; Layout.preferredWidth: 1; color: win.line }
-                ColumnLayout {
-                    Layout.fillWidth: true; Layout.fillHeight: true; Layout.margins: 20; spacing: 12
-                    Item { Layout.preferredHeight: 12 }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Caption { text: qsTr("NOW PLAYING"); font.bold: true; Layout.fillWidth: true }
-                        QuietButton { text: "✎"; hint: qsTr("Edit cover"); keyHint: keys.coverEdit; Accessible.name: hint; enabled: list.currentIndex >= 0; onClicked: openCover() }
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true; spacing: 12
-                        Logo { entry: win.station; Layout.preferredWidth: 64; Layout.preferredHeight: 64 }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            Label { text: win.station.name || qsTr("Choose a station"); font.pixelSize: 20; font.bold: true; Layout.fillWidth: true; wrapMode: Text.Wrap }
-                            Caption { text: win.station.country || ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
-                        }
-                    }
-                    Label { text: backend.title; font.pixelSize: 18; Layout.fillWidth: true; wrapMode: Text.Wrap; visible: text.length > 0 }
-                    Caption { text: backend.status || (backend.playing ? qsTr("Live") : ""); Layout.fillWidth: true; wrapMode: Text.Wrap }
-                    Item { Layout.fillHeight: true }
-                }
-            }
             Rule { Layout.fillWidth: true }
             RowLayout {
                 Layout.fillWidth: true; Layout.preferredHeight: 60; Layout.leftMargin: 14; Layout.rightMargin: 14; spacing: 10
                 Logo { entry: win.station; Layout.preferredWidth: 38; Layout.preferredHeight: 38 }
-                ColumnLayout { Layout.fillWidth: true; Label { text: win.station.name || "radioQ"; font.bold: true; font.pixelSize: 14 } Caption { text: backend.playing ? qsTr("Live") : qsTr("Stopped") } }
+                ColumnLayout { Layout.fillWidth: true; Label { text: win.station.name || "radioQ"; font.bold: true; font.pixelSize: 14; Layout.fillWidth: true; elide: Text.ElideRight } Caption { text: backend.status || backend.title || (backend.playing ? qsTr("Live") : qsTr("Stopped")); Layout.fillWidth: true; elide: Text.ElideRight } }
                 QuietButton { objectName: "playButton"; text: backend.playing ? "Ⅱ" : "▶"; hint: qsTr("Play or stop"); keyHint: keys.play; Accessible.name: hint; font.pixelSize: 16; onClicked: backend.toggle() }
                 QuietButton { text: backend.favorite ? "♥" : "♡"; hint: qsTr("Toggle favorite"); keyHint: keys.favorite; Accessible.name: hint; font.pixelSize: 16; enabled: !!win.station.name; onClicked: backend.toggleFavorite() }
-                Item { Layout.fillWidth: true }
                 Label { text: "◖))"; font.pixelSize: 18 }
-                Slider { Layout.preferredWidth: 150; from: 0; to: 1; value: backend.volume; onMoved: backend.volume = value; Accessible.name: qsTr("Volume") }
+                Slider { Layout.preferredWidth: 110; from: 0; to: 1; value: backend.volume; onMoved: backend.volume = value; Accessible.name: qsTr("Volume") }
+                Caption { text: Math.round(backend.volume * 100) + "%" }
             }
         }
     }

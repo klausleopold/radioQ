@@ -29,6 +29,8 @@ public:
     Q_INVOKABLE void play(int index);
     Q_INVOKABLE void toggle();
     Q_INVOKABLE void toggleFavorite();
+    Q_INVOKABLE bool isFavorite(const QVariantMap &station) const;
+    Q_INVOKABLE void toggleStationFavorite(const QVariantMap &station);
     Q_INVOKABLE void addStation(const QString &name, const QString &url);
     Q_INVOKABLE void moveFavorite(int from, int to);
     Q_INVOKABLE void setCover(const QVariantMap &station, const QString &url);
