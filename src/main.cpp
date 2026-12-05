@@ -11,13 +11,19 @@
 #include <QUrl>
 
 #include "backend.h"
+#include "cli.h"
 #include "theme.h"
 #include "translator.h"
 
 int main(int argc, char *argv[]) {
+    const bool cli = argc > 1 && QByteArray(argv[1]) != "open";
+    if (cli) qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
+    app.setOrganizationName("radioQ");
+    app.setOrganizationDomain("radioq.local");
     app.setApplicationName("radioq");
     app.setApplicationVersion("0.1.0");
+    if (cli) return runCli(app.arguments());
 
     // Matches the window to radioq.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers

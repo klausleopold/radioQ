@@ -18,6 +18,7 @@ class Theme : public QObject {
     Q_PROPERTY(QColor background READ background NOTIFY changed)
     Q_PROPERTY(QColor foreground READ foreground NOTIFY changed)
     Q_PROPERTY(QVariantMap colors READ colors NOTIFY changed)
+    Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY changed)
     Q_PROPERTY(bool light READ light NOTIFY changed)
     Q_PROPERTY(int radius READ radius NOTIFY changed)
 
@@ -32,7 +33,9 @@ public:
     QColor background() const { return color("background"); }
     QColor foreground() const { return color("foreground"); }
     QVariantMap colors() const;
-    bool light() const { return m_light; }
+    bool light() const;
+    QString mode() const { return m_mode; }
+    void setMode(const QString &mode);
     int radius() const { return m_radius; }
 
     struct Palette {
@@ -52,6 +55,8 @@ private:
     QString m_directory;
     QHash<QString, QColor> m_colors;
     bool m_light = false;
+    QString m_mode = "omarchy";
+    bool m_persistent = false;
     QFileSystemWatcher m_watcher;
     QTimer m_debounce;
     QString m_hyprctl;

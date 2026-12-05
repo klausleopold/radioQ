@@ -2,6 +2,9 @@
 #include "theme.h"
 
 #include <QDir>
+#include <QGuiApplication>
+#include <QStyleHints>
+#include <QSettings>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -46,6 +49,10 @@ double luminance(const QColor &c) {
 Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, const QString &hyprlandEvents)
     : QObject(parent),
       m_directory(directory.isEmpty() ? QDir::homePath() + "/.local/state/omarchy/current" : directory) {
+    m_persistent = directory.isEmpty();
+    if (m_persistent)
+        m_mode = QSettings("radioQ", "radioQ").value("themeMode", "omarchy").toString();
+    connect(qGuiApp->styleHints(), &QStyleHints::colorSchemeChanged, this, [this] { emit changed(); });
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
@@ -166,7 +173,25 @@ Theme::Palette Theme::readThemeColors(const QString &path) {
     return palette;
 }
 
+bool Theme::light() const {
+    if (m_mode == "omarchy" && (!m_colors.isEmpty() || !m_persistent)) return m_light;
+    return m_mode == "light" || ((m_mode == "system" || m_mode == "omarchy") &&
+        qGuiApp->styleHints()->colorScheme() == Qt::ColorScheme::Light);
+}
+void Theme::setMode(const QString &mode) {
+    if (!QStringList{"light", "dark", "system", "omarchy"}.contains(mode) || mode == m_mode) return;
+    m_mode = mode;
+    if (m_persistent) QSettings("radioQ", "radioQ").setValue("themeMode", mode);
+    emit changed();
+}
 QColor Theme::color(const QString &key) const {
+    if (m_mode != "omarchy" || (m_persistent && m_colors.isEmpty())) {
+        if (key == "background") return QColor(light() ? "#f7f8fa" : "#191c23");
+        if (key == "foreground") return QColor(light() ? "#202634" : "#e5e7ed");
+        if (key == "accent") return QColor(light() ? "#375ea9" : "#90b0ff");
+        if (key == "selection") return QColor(light() ? "#e2e8f5" : "#303b50");
+        if (key == "muted") return QColor(light() ? "#596273" : "#a2aabc");
+    }
     if (const auto it = m_colors.constFind(key); it != m_colors.constEnd())
         return *it;
     return fallbackColors().value(key, fallbackColors().value("foreground"));
@@ -178,6 +203,7 @@ QVariantMap Theme::colors() const {
         colors.insert(it.key(), it.value());
     for (auto it = m_colors.begin(); it != m_colors.end(); ++it)
         colors.insert(it.key(), it.value());
+    for (auto it = colors.begin(); it != colors.end(); ++it) it.value() = color(it.key());
     return colors;
 }
 

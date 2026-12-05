@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import QtCore
 ApplicationWindow {
     id: win
     visible: true
@@ -15,20 +16,53 @@ ApplicationWindow {
     Material.accent: theme.accent
     Material.background: theme.background
     Material.foreground: theme.foreground
+    Settings {
+        id: keys
+        category: "shortcuts"
+        property string search: "Ctrl+F"
+        property string quit: "Ctrl+Q"
+        property string play: "Space"
+        property string add: "Ctrl+D"
+        property string help: "F1"
+        property string down: "Down"
+        property string up: "Up"
+        property string select: "Return"
+        property string favorite: "Ctrl+B"
+        property string settings: "Ctrl+,"
+    }
     property int mode: 0
     property color muted: Qt.alpha(theme.foreground, 0.65)
     property color line: Qt.alpha(theme.foreground, 0.24)
     property var station: backend.current
     function refresh() { backend.browse(mode, search.text, country.currentValue); list.currentIndex = 0 }
     Component.onCompleted: refresh()
-    Shortcut { sequence: "Ctrl+F"; onActivated: search.forceActiveFocus() }
-    Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }
-    Shortcut { sequence: "Space"; enabled: !search.activeFocus && !add.opened; onActivated: backend.toggle() }
-    Shortcut { sequence: "Ctrl+D"; onActivated: add.open() }
-    Shortcut { sequence: "F1"; onActivated: help.open() }
-    Shortcut { sequence: "Down"; enabled: !search.activeFocus && !add.opened && !country.activeFocus; onActivated: { list.forceActiveFocus(); list.incrementCurrentIndex() } }
-    Shortcut { sequence: "Up"; enabled: !search.activeFocus && !add.opened && !country.activeFocus; onActivated: { list.forceActiveFocus(); list.decrementCurrentIndex() } }
-    Shortcut { sequence: "Return"; enabled: list.activeFocus; onActivated: backend.play(list.currentIndex) }
+    Shortcut { enabled: !preferences.opened; sequence: keys.search; onActivated: search.forceActiveFocus() }
+    Shortcut { enabled: !preferences.opened; sequence: keys.quit; onActivated: Qt.quit() }
+    Shortcut { sequence: keys.play; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened; onActivated: backend.toggle() }
+    Shortcut { enabled: !preferences.opened; sequence: keys.add; onActivated: add.open() }
+    Shortcut { enabled: !preferences.opened; sequence: keys.help; onActivated: help.open() }
+    Shortcut { sequence: keys.down; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus; onActivated: { list.forceActiveFocus(); list.incrementCurrentIndex() } }
+    Shortcut { sequence: keys.up; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus; onActivated: { list.forceActiveFocus(); list.decrementCurrentIndex() } }
+    Shortcut { sequence: keys.select; enabled: list.activeFocus && !preferences.opened; onActivated: backend.play(list.currentIndex) }
+    Shortcut { sequence: keys.favorite; enabled: !preferences.opened && !add.opened && !help.opened; onActivated: backend.toggleFavorite() }
+    Shortcut { sequence: keys.settings; onActivated: preferences.open() }
+    component QuietButton: Button {
+        id: quiet
+        implicitHeight: 28
+        padding: 5
+        flat: true
+        background: Rectangle {
+            radius: Math.min(3, theme.radius)
+            color: quiet.down ? Qt.alpha(theme.accent, .18) : quiet.hovered ? Qt.alpha(theme.foreground, .08) : "transparent"
+            border.width: quiet.visualFocus ? 1 : 0
+            border.color: theme.accent
+        }
+        contentItem: Label {
+            text: quiet.text; font: quiet.font
+            color: quiet.enabled ? theme.foreground : win.muted
+            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+        }
+    }
     component Rule: Rectangle { color: win.line; implicitHeight: 1 }
     component Caption: Label { color: win.muted; font.pixelSize: 12 }
     component Logo: Rectangle {
@@ -48,12 +82,12 @@ ApplicationWindow {
                 Layout.fillWidth: true; Layout.leftMargin: 14; Layout.rightMargin: 14
                 Repeater {
                     model: [qsTr("Favorites"), qsTr("Discover"), qsTr("Recently played")]
-                    delegate: Button { id: tabButton
+                    delegate: QuietButton { id: tabButton
                         required property int index
                         required property string modelData
                         text: modelData
                         flat: true
-                        implicitHeight: 34
+                        implicitHeight: 28
                         font.bold: win.mode === index
                         onClicked: { win.mode = index; refresh() }
                         background: Rectangle {
@@ -63,7 +97,8 @@ ApplicationWindow {
                     }
                 }
                 Item { Layout.fillWidth: true }
-                Button { text: "+"; Accessible.name: qsTr("Add station"); onClicked: add.open() }
+                QuietButton { text: qsTr("Settings"); onClicked: preferences.open() }
+                QuietButton { text: "+"; Accessible.name: qsTr("Add station"); onClicked: add.open() }
             }
             Rule { Layout.fillWidth: true }
             RowLayout {
@@ -135,11 +170,50 @@ ApplicationWindow {
                 Layout.fillWidth: true; Layout.preferredHeight: 60; Layout.leftMargin: 14; Layout.rightMargin: 14; spacing: 10
                 Logo { entry: win.station; Layout.preferredWidth: 38; Layout.preferredHeight: 38 }
                 ColumnLayout { Layout.fillWidth: true; Label { text: win.station.name || "radioQ"; font.bold: true; font.pixelSize: 14 } Caption { text: backend.playing ? qsTr("Live") : qsTr("Stopped") } }
-                Button { objectName: "playButton"; text: backend.playing ? "Ⅱ" : "▶"; Accessible.name: qsTr("Play or stop"); font.pixelSize: 20; onClicked: backend.toggle() }
-                Button { text: backend.favorite ? "♥" : "♡"; Accessible.name: qsTr("Toggle favorite"); font.pixelSize: 20; enabled: !!win.station.name; onClicked: backend.toggleFavorite() }
+                QuietButton { objectName: "playButton"; text: backend.playing ? "Ⅱ" : "▶"; Accessible.name: qsTr("Play or stop"); font.pixelSize: 16; onClicked: backend.toggle() }
+                QuietButton { text: backend.favorite ? "♥" : "♡"; Accessible.name: qsTr("Toggle favorite"); font.pixelSize: 16; enabled: !!win.station.name; onClicked: backend.toggleFavorite() }
                 Item { Layout.fillWidth: true }
                 Label { text: "◖))"; font.pixelSize: 18 }
                 Slider { Layout.preferredWidth: 150; from: 0; to: 1; value: backend.volume; onMoved: backend.volume = value; Accessible.name: qsTr("Volume") }
+            }
+        }
+    }
+    Dialog {
+        id: preferences
+        title: qsTr("Settings")
+        anchors.centerIn: parent
+        modal: true
+        focus: true
+        standardButtons: Dialog.Close
+        onOpened: themeChoice.forceActiveFocus()
+        ColumnLayout {
+            Label { text: qsTr("Appearance") }
+            ComboBox {
+                id: themeChoice
+                Layout.preferredWidth: 240
+                textRole: "label"; valueRole: "value"
+                model: [{label:qsTr("Light"),value:"light"},{label:qsTr("Dark"),value:"dark"},{label:qsTr("Follow system"),value:"system"},{label:qsTr("Omarchy / system theme"),value:"omarchy"}]
+                currentIndex: ["light","dark","system","omarchy"].indexOf(theme.mode)
+                onActivated: theme.mode = currentValue
+            }
+            Label { text: qsTr("Shortcuts"); font.bold: true }
+            Repeater {
+                model: [{label:qsTr("Search stations"),key:"search"},{label:qsTr("Play or stop"),key:"play"},{label:qsTr("Add station"),key:"add"},{label:qsTr("Toggle favorite"),key:"favorite"},{label:qsTr("Shortcuts"),key:"help"},{label:qsTr("Settings"),key:"settings"},{label:qsTr("Quit"),key:"quit"},{label:qsTr("Next station"),key:"down"},{label:qsTr("Previous station"),key:"up"},{label:qsTr("Choose a station"),key:"select"}]
+                delegate: RowLayout {
+                    required property var modelData
+                    Label { text: modelData.label; Layout.fillWidth: true }
+                    TextField {
+                        implicitHeight: 30
+                        Layout.preferredWidth: 120
+                        text: keys[modelData.key]
+                        onEditingFinished: {
+                            let value = text.trim()
+                            if (value.length && !["search","play","add","favorite","help","settings","quit","down","up","select"].some(k => k !== modelData.key && keys[k].toLowerCase() === value.toLowerCase()))
+                                keys[modelData.key] = value
+                            text = keys[modelData.key]
+                        }
+                    }
+                }
             }
         }
     }
@@ -150,6 +224,6 @@ ApplicationWindow {
         ColumnLayout { TextField { id: nameField; placeholderText: qsTr("Name"); Layout.preferredWidth: 330 } TextField { id: urlField; placeholderText: qsTr("Stream URL"); Layout.fillWidth: true } }
     }
     Dialog { id: help; objectName: "help"; title: qsTr("Shortcuts"); anchors.centerIn: parent; modal: true; standardButtons: Dialog.Close
-        Label { text: "Ctrl+F   " + qsTr("Search stations") + "\nCtrl+D   " + qsTr("Add station") + "\nSpace   " + qsTr("Play or stop") + "\n↑ ↓ Enter   " + qsTr("Choose a station") + "\nCtrl+Q   " + qsTr("Quit") }
+        Label { text: keys.search + "   " + qsTr("Search stations") + "\n" + keys.add + "   " + qsTr("Add station") + "\n" + keys.play + "   " + qsTr("Play or stop") + "\n" + keys.up + " / " + keys.down + " / " + keys.select + "   " + qsTr("Choose a station") + "\n" + keys.quit + "   " + qsTr("Quit") }
     }
 }

@@ -1,4 +1,5 @@
 #include <QDir>
+#include <QStandardPaths>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -167,7 +168,7 @@ class radioQTests : public QObject {
     Q_OBJECT
 
 private slots:
-    void initTestCase() { QQuickStyle::setStyle("Material"); }
+    void initTestCase() { QCoreApplication::setOrganizationName("radioQ-tests"); QCoreApplication::setOrganizationDomain("test.local"); QQuickStyle::setStyle("Material"); QStandardPaths::setTestModeEnabled(true); }
 
     void primaryActionCounts() {
         Backend backend(nullptr, false);
@@ -177,6 +178,21 @@ private slots:
         QCOMPARE(backend.stations().size(), 1);
         backend.setVolume(2);
         QCOMPARE(backend.volume(), 1.);
+    }
+
+    void themeModes() {
+        QTemporaryDir dir;
+        Theme theme(dir.path());
+        theme.setMode("light");
+        QVERIFY(theme.light());
+        QCOMPARE(theme.background(), QColor("#f7f8fa"));
+        theme.setMode("dark");
+        QVERIFY(!theme.light());
+        QCOMPARE(theme.background(), QColor("#191c23"));
+        theme.setMode("invalid");
+        QCOMPARE(theme.mode(), QString("dark"));
+        theme.setMode("system");
+        QCOMPARE(theme.mode(), QString("system"));
     }
 
     void themeFallsBack() {
