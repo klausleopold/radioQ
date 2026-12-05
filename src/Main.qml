@@ -143,9 +143,9 @@ ApplicationWindow {
                     }
                 }
                 Item { Layout.fillWidth: true }
-                QuietButton { text: "◫"; hint: qsTr("Station information"); keyHint: "Ctrl+I"; Accessible.name: hint; highlighted: infoPanel.visible; enabled: infoPanel.visible || list.count > 0; onClicked: win.toggleInfo() }
-                QuietButton { text: "⚙"; hint: qsTr("Settings"); keyHint: keys.settings; Accessible.name: hint; onClicked: preferences.open() }
                 QuietButton { text: "+"; hint: qsTr("Add station"); keyHint: keys.add; Accessible.name: hint; onClicked: add.open() }
+                QuietButton { text: "⚙"; hint: qsTr("Settings"); keyHint: keys.settings; Accessible.name: hint; onClicked: preferences.open() }
+                QuietButton { text: "◫"; hint: qsTr("Station information"); keyHint: "Ctrl+I"; Accessible.name: hint; highlighted: infoPanel.visible; enabled: infoPanel.visible || list.count > 0; onClicked: win.toggleInfo() }
             }
             Rule { Layout.fillWidth: true }
             RowLayout {

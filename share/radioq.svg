@@ -1,3 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <rect width="64" height="64" rx="14" fill="#FFD60A"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><defs><linearGradient id="tile" x2="1" y2="1"><stop stop-color="#6d83e0"/><stop offset="1" stop-color="#4057aa"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="16" fill="url(#tile)"/><g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="13" y="24" width="38" height="24" rx="4"/><path d="M17 24 44 12M18 31h13m-13 6h13m-13 6h13"/><circle cx="41" cy="36" r="5"/></g></svg>
