@@ -180,6 +180,19 @@ private slots:
         QCOMPARE(backend.volume(), 1.);
     }
 
+    void favoritesAndCovers() {
+        Backend backend(nullptr, false);
+        backend.addStation("A", "https://example.org/a");
+        backend.addStation("B", "https://example.org/b");
+        backend.moveFavorite(0,1);
+        QCOMPARE(backend.stations().first().toMap().value("name").toString(), QString("A"));
+        auto station = backend.stations().first().toMap();
+        backend.setCover(station,"https://example.org/logo.png");
+        QCOMPARE(backend.cover(station), QString("https://example.org/logo.png"));
+        backend.setCover(station,"");
+        QVERIFY(backend.cover(station).isEmpty());
+    }
+
     void themeModes() {
         QTemporaryDir dir;
         Theme theme(dir.path());

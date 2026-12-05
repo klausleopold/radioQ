@@ -13,6 +13,7 @@ Backend::Backend(QObject *parent, bool persistent) : QObject(parent) {
         QSettings legacy("omRadio", "omRadio");
         for (const auto &key : {"favorites", "recent", "volume"})
             if (!settings->contains(key) && legacy.contains(key)) settings->setValue(key, legacy.value(key));
+        overrides = settings->value("covers").toMap();
         favorites = settings->value("favorites").toList();
         recent = settings->value("recent").toList();
         level = settings->value("volume", .7).toDouble();
@@ -23,7 +24,7 @@ bool Backend::playing() const { return player && player->playbackState() == QMed
 QString Backend::title() const { return player ? player->metaData().stringValue(QMediaMetaData::Title) : QString(); }
 bool Backend::favorite() const { return !active.isEmpty() && favorites.contains(active); }
 void Backend::save() {
-    if (settings) { settings->setValue("favorites", favorites); settings->setValue("recent", recent); settings->setValue("volume",level); }
+    if (settings) { settings->setValue("covers", overrides); settings->setValue("favorites", favorites); settings->setValue("recent", recent); settings->setValue("volume",level); }
 }
 void Backend::setVolume(double value) { level = std::clamp(value,0.,1.); if(output) output->setVolume(level); save(); emit changed(); }
 void Backend::browse(int mode, const QString &query, const QString &country) {
@@ -75,4 +76,48 @@ void Backend::addStation(const QString &name,const QString &url) {
     QVariantMap s{{"name",name.trimmed()},{"url_resolved",url},{"country",""},{"tags",""},{"favicon",""}};
     if(!favorites.contains(s)) favorites.prepend(s);
     save(); browse(0,{},{});
+}
+
+void Backend::moveFavorite(int from, int to) {
+    if (tab != 0 || from < 0 || to < 0 || from >= shown.size() || to >= shown.size() || from == to) return;
+    const int a = favorites.indexOf(shown[from]), b = favorites.indexOf(shown[to]);
+    if (a < 0 || b < 0) return;
+    favorites.move(a,b); save(); browse(tab,filter,nation);
+}
+static QString stationKey(const QVariantMap &station) {
+    return station.value("url_resolved").toString();
+}
+QString Backend::cover(const QVariantMap &station) const {
+    return overrides.value(stationKey(station),station.value("favicon")).toString();
+}
+void Backend::setCover(const QVariantMap &station, const QString &url) {
+    const auto key = stationKey(station);
+    if (key.isEmpty()) return;
+    if (url.isEmpty()) overrides.remove(key);
+    else {
+        QUrl u = QUrl::fromUserInput(url);
+        if (!u.isValid() || !QStringList{"https","http","file"}.contains(u.scheme())) return;
+        overrides.insert(key,u.toString());
+    }
+    save(); emit changed();
+}
+void Backend::findCovers(const QVariantMap &station) {
+    const int request = ++coverGeneration;
+    candidates.clear(); emit coversChanged();
+    QUrl url("https://de1.api.radio-browser.info/json/stations/search");
+    QUrlQuery query; query.addQueryItem("name",station.value("name").toString().section('|',0,0).trimmed());
+    query.addQueryItem("limit","50"); url.setQuery(query);
+    QNetworkRequest req(url); req.setRawHeader("User-Agent","radioQ/0.1"); req.setTransferTimeout(15000);
+    auto *reply = network.get(req);
+    connect(reply,&QNetworkReply::finished,this,[this,reply,request] {
+        if (request == coverGeneration) {
+            for (const auto &entry : QJsonDocument::fromJson(reply->readAll()).array()) {
+                auto image = entry.toObject().value("favicon").toString();
+                QUrl u(image);
+                if (QStringList{"http","https"}.contains(u.scheme()) && !candidates.contains(image)) candidates.append(image);
+            }
+            emit coversChanged();
+        }
+        reply->deleteLater();
+    });
 }

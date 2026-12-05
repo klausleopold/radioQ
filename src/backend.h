@@ -30,13 +30,22 @@ public:
     Q_INVOKABLE void toggle();
     Q_INVOKABLE void toggleFavorite();
     Q_INVOKABLE void addStation(const QString &name, const QString &url);
+    Q_INVOKABLE void moveFavorite(int from, int to);
+    Q_INVOKABLE void setCover(const QVariantMap &station, const QString &url);
+    Q_INVOKABLE void findCovers(const QVariantMap &station);
+    Q_INVOKABLE QString cover(const QVariantMap &station) const;
+    Q_PROPERTY(QVariantList covers READ covers NOTIFY coversChanged)
+    QVariantList covers() const { return candidates; }
 signals:
+    void coversChanged();
     void changed();
 private:
     void save();
     void start(const QVariantMap &station);
     QVariantList favorites, recent, shown;
-    QVariantMap active;
+    QVariantMap active, overrides;
+    QVariantList candidates;
+    int coverGeneration = 0;
     QNetworkAccessManager network;
     std::unique_ptr<QSettings> settings;
     std::unique_ptr<QAudioOutput> output;

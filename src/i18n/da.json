@@ -32,5 +32,12 @@
   "Follow system": "Følg systemet",
   "Omarchy / system theme": "Omarchy / systemtema",
   "Next station": "Næste station",
-  "Previous station": "Forrige station"
+  "Previous station": "Forrige station",
+  "Move favorite up": "Move favorite up",
+  "Move favorite down": "Move favorite down",
+  "Edit cover": "Edit cover",
+  "Refresh cover": "Refresh cover",
+  "Restore default": "Restore default",
+  "Image URL or local path": "Image URL or local path",
+  "Apply cover": "Apply cover"
 }

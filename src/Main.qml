@@ -29,6 +29,14 @@ ApplicationWindow {
         property string select: "Return"
         property string favorite: "Ctrl+B"
         property string settings: "Ctrl+,"
+        property string moveUp: "Ctrl+Shift+Up"
+        property string moveDown: "Ctrl+Shift+Down"
+        property string favoritesTab: "1"
+        property string discoverTab: "2"
+        property string recentTab: "3"
+        property string coverEdit: "Ctrl+E"
+        property string coverRefresh: "Ctrl+R"
+        property string coverReset: "Ctrl+Shift+R"
     }
     property int mode: 0
     property color muted: Qt.alpha(theme.foreground, 0.65)
@@ -36,18 +44,41 @@ ApplicationWindow {
     property var station: backend.current
     function refresh() { backend.browse(mode, search.text, country.currentValue); list.currentIndex = 0 }
     Component.onCompleted: refresh()
-    Shortcut { enabled: !preferences.opened; sequence: keys.search; onActivated: search.forceActiveFocus() }
-    Shortcut { enabled: !preferences.opened; sequence: keys.quit; onActivated: Qt.quit() }
-    Shortcut { sequence: keys.play; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened; onActivated: backend.toggle() }
-    Shortcut { enabled: !preferences.opened; sequence: keys.add; onActivated: add.open() }
-    Shortcut { enabled: !preferences.opened; sequence: keys.help; onActivated: help.open() }
+    Shortcut { enabled: !preferences.opened && !coverDialog.opened; sequence: keys.search; onActivated: search.forceActiveFocus() }
+    Shortcut { enabled: !preferences.opened && !coverDialog.opened; sequence: keys.quit; onActivated: Qt.quit() }
+    Shortcut { sequence: keys.play; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !coverDialog.opened; onActivated: backend.toggle() }
+    Shortcut { enabled: !preferences.opened && !coverDialog.opened; sequence: keys.add; onActivated: add.open() }
+    Shortcut { enabled: !preferences.opened && !coverDialog.opened; sequence: keys.help; onActivated: help.open() }
     Shortcut { sequence: keys.down; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus; onActivated: { list.forceActiveFocus(); list.incrementCurrentIndex() } }
     Shortcut { sequence: keys.up; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus; onActivated: { list.forceActiveFocus(); list.decrementCurrentIndex() } }
-    Shortcut { sequence: keys.select; enabled: list.activeFocus && !preferences.opened; onActivated: backend.play(list.currentIndex) }
-    Shortcut { sequence: keys.favorite; enabled: !preferences.opened && !add.opened && !help.opened; onActivated: backend.toggleFavorite() }
+    Shortcut { sequence: keys.select; enabled: list.activeFocus && !preferences.opened && !coverDialog.opened; onActivated: backend.play(list.currentIndex) }
+    Shortcut { sequence: keys.favorite; enabled: !preferences.opened && !add.opened && !help.opened && !coverDialog.opened; onActivated: backend.toggleFavorite() }
     Shortcut { sequence: keys.settings; onActivated: preferences.open() }
+    readonly property bool usableKeys: !search.activeFocus && !preferences.opened && !add.opened && !help.opened && !coverDialog.opened
+    function moveStation(from,to) {
+        if (mode !== 0 || from < 0 || to < 0 || to >= list.count) return
+        backend.moveFavorite(from,to)
+        list.currentIndex = to
+        list.forceActiveFocus()
+    }
+    function openCover() {
+        if (list.currentIndex < 0 || list.currentIndex >= backend.stations.length) return
+        coverDialog.entry = backend.stations[list.currentIndex]
+        coverDialog.open()
+    }
+    Shortcut { sequence: keys.moveUp; enabled: usableKeys && mode === 0; onActivated: moveStation(list.currentIndex,list.currentIndex-1) }
+    Shortcut { sequence: keys.moveDown; enabled: usableKeys && mode === 0; onActivated: moveStation(list.currentIndex,list.currentIndex+1) }
+    Shortcut { sequence: keys.favoritesTab; enabled: usableKeys; onActivated: { mode=0; refresh() } }
+    Shortcut { sequence: keys.discoverTab; enabled: usableKeys; onActivated: { mode=1; refresh() } }
+    Shortcut { sequence: keys.recentTab; enabled: usableKeys; onActivated: { mode=2; refresh() } }
+    Shortcut { sequence: keys.coverEdit; enabled: usableKeys; onActivated: openCover() }
     component QuietButton: Button {
         id: quiet
+        property string hint: text
+        property string keyHint: ""
+        ToolTip.visible: hovered || visualFocus
+        ToolTip.delay: 350
+        ToolTip.text: hint + (keyHint ? " (" + keyHint + ")" : "")
         implicitHeight: 28
         padding: 5
         flat: true
@@ -70,7 +101,8 @@ ApplicationWindow {
         color: Qt.alpha(theme.foreground, .10)
         radius: theme.radius
         Label { anchors.centerIn: parent; width: parent.width - 8; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; text: (parent.entry.name || "—").slice(0, 12); font.bold: true; font.pixelSize: Math.min(16, parent.width / 4) }
-        Image { anchors.fill: parent; source: parent.entry.favicon || ""; fillMode: Image.PreserveAspectFit; asynchronous: true; visible: status === Image.Ready }
+        Image { anchors.fill: parent; source: { let revision = backend.stations; return backend.cover(parent.entry) }
+            fillMode: Image.PreserveAspectFit; asynchronous: true; visible: status === Image.Ready }
     }
     Item {
         anchors.fill: parent
@@ -86,6 +118,7 @@ ApplicationWindow {
                         required property int index
                         required property string modelData
                         text: modelData
+                        keyHint: [keys.favoritesTab,keys.discoverTab,keys.recentTab][index]
                         flat: true
                         implicitHeight: 28
                         font.bold: win.mode === index
@@ -97,8 +130,8 @@ ApplicationWindow {
                     }
                 }
                 Item { Layout.fillWidth: true }
-                QuietButton { text: qsTr("Settings"); onClicked: preferences.open() }
-                QuietButton { text: "+"; Accessible.name: qsTr("Add station"); onClicked: add.open() }
+                QuietButton { text: "⚙"; hint: qsTr("Settings"); keyHint: keys.settings; Accessible.name: hint; onClicked: preferences.open() }
+                QuietButton { text: "+"; hint: qsTr("Add station"); keyHint: keys.add; Accessible.name: hint; onClicked: add.open() }
             }
             Rule { Layout.fillWidth: true }
             RowLayout {
@@ -124,6 +157,7 @@ ApplicationWindow {
                         Layout.fillWidth: true; Layout.fillHeight: true; clip: true; focus: true
                         model: backend.stations
                         delegate: Rectangle {
+                            id: stationRow
                             required property var modelData
                             required property int index
                             width: list.width; height: 54
@@ -140,7 +174,18 @@ ApplicationWindow {
                                 Label { text: "▮▮▮"; color: theme.accent; visible: backend.playing && modelData.url_resolved === win.station.url_resolved }
                             }
                             Rule { anchors.bottom: parent.bottom; width: parent.width; visible: !parent.ListView.isCurrentItem }
-                            MouseArea { anchors.fill: parent; onClicked: { list.currentIndex = index; list.forceActiveFocus(); backend.play(index) } }
+                            MouseArea {
+                                anchors.fill: parent
+                                preventStealing: win.mode === 0
+                                property real startY
+                                onPressed: mouse => { startY = mouse.y; list.currentIndex = index; list.forceActiveFocus() }
+                                onReleased: mouse => {
+                                    const delta = mouse.y-startY
+                                    if (win.mode === 0 && Math.abs(delta)>20)
+                                        win.moveStation(index, Math.max(0,Math.min(list.count-1,index+Math.round(delta/stationRow.height))))
+                                    else backend.play(index)
+                                }
+                            }
                         }
                         ScrollBar.vertical: ScrollBar {}
                         Caption { anchors.centerIn: parent; width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; visible: list.count === 0; text: backend.status || (win.mode === 0 ? qsTr("Find stations in Discover and save them here.") : qsTr("No stations found")) }
@@ -150,7 +195,11 @@ ApplicationWindow {
                 ColumnLayout {
                     Layout.fillWidth: true; Layout.fillHeight: true; Layout.margins: 20; spacing: 12
                     Item { Layout.preferredHeight: 12 }
-                    Caption { text: qsTr("NOW PLAYING"); font.bold: true }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Caption { text: qsTr("NOW PLAYING"); font.bold: true; Layout.fillWidth: true }
+                        QuietButton { text: "✎"; hint: qsTr("Edit cover"); keyHint: keys.coverEdit; Accessible.name: hint; enabled: list.currentIndex >= 0; onClicked: openCover() }
+                    }
                     RowLayout {
                         Layout.fillWidth: true; spacing: 12
                         Logo { entry: win.station; Layout.preferredWidth: 64; Layout.preferredHeight: 64 }
@@ -170,11 +219,45 @@ ApplicationWindow {
                 Layout.fillWidth: true; Layout.preferredHeight: 60; Layout.leftMargin: 14; Layout.rightMargin: 14; spacing: 10
                 Logo { entry: win.station; Layout.preferredWidth: 38; Layout.preferredHeight: 38 }
                 ColumnLayout { Layout.fillWidth: true; Label { text: win.station.name || "radioQ"; font.bold: true; font.pixelSize: 14 } Caption { text: backend.playing ? qsTr("Live") : qsTr("Stopped") } }
-                QuietButton { objectName: "playButton"; text: backend.playing ? "Ⅱ" : "▶"; Accessible.name: qsTr("Play or stop"); font.pixelSize: 16; onClicked: backend.toggle() }
-                QuietButton { text: backend.favorite ? "♥" : "♡"; Accessible.name: qsTr("Toggle favorite"); font.pixelSize: 16; enabled: !!win.station.name; onClicked: backend.toggleFavorite() }
+                QuietButton { objectName: "playButton"; text: backend.playing ? "Ⅱ" : "▶"; hint: qsTr("Play or stop"); keyHint: keys.play; Accessible.name: hint; font.pixelSize: 16; onClicked: backend.toggle() }
+                QuietButton { text: backend.favorite ? "♥" : "♡"; hint: qsTr("Toggle favorite"); keyHint: keys.favorite; Accessible.name: hint; font.pixelSize: 16; enabled: !!win.station.name; onClicked: backend.toggleFavorite() }
                 Item { Layout.fillWidth: true }
                 Label { text: "◖))"; font.pixelSize: 18 }
                 Slider { Layout.preferredWidth: 150; from: 0; to: 1; value: backend.volume; onMoved: backend.volume = value; Accessible.name: qsTr("Volume") }
+            }
+        }
+    }
+    Dialog {
+        id: coverDialog
+        property var entry: ({})
+        title: qsTr("Edit cover")
+        anchors.centerIn: parent
+        modal: true; focus: true
+        standardButtons: Dialog.Close
+        onOpened: { coverUrl.text = backend.cover(entry); coverUrl.forceActiveFocus() }
+        Shortcut { sequence: keys.coverRefresh; enabled: coverDialog.opened; onActivated: backend.findCovers(coverDialog.entry) }
+        Shortcut { sequence: keys.coverReset; enabled: coverDialog.opened; onActivated: { backend.setCover(coverDialog.entry,""); coverUrl.text = backend.cover(coverDialog.entry) } }
+        ColumnLayout {
+            Label { text: coverDialog.entry.name || "" }
+            RowLayout {
+                TextField { id: coverUrl; Layout.preferredWidth: 260; placeholderText: qsTr("Image URL or local path"); onAccepted: backend.setCover(coverDialog.entry,text) }
+                QuietButton { text: "✓"; hint: qsTr("Apply cover"); keyHint: "Enter"; Accessible.name: hint; onClicked: backend.setCover(coverDialog.entry,coverUrl.text) }
+                QuietButton { text: "↻"; hint: qsTr("Refresh cover"); keyHint: keys.coverRefresh; Accessible.name: hint; onClicked: backend.findCovers(coverDialog.entry) }
+                QuietButton { text: "↶"; hint: qsTr("Restore default"); keyHint: keys.coverReset; Accessible.name: hint; onClicked: { backend.setCover(coverDialog.entry,""); coverUrl.text = backend.cover(coverDialog.entry) } }
+            }
+            ListView {
+                id: coverList
+                Layout.fillWidth: true; Layout.preferredHeight: 180
+                clip: true; model: backend.covers
+                delegate: ItemDelegate {
+                    required property var modelData
+                    width: coverList.width; height: 62
+                    contentItem: RowLayout {
+                        Image { source: modelData; Layout.preferredWidth: 54; Layout.preferredHeight: 54; fillMode: Image.PreserveAspectFit; asynchronous: true }
+                        Label { text: modelData; Layout.fillWidth: true; elide: Text.ElideRight }
+                    }
+                    onClicked: { backend.setCover(coverDialog.entry,modelData); coverUrl.text = modelData }
+                }
             }
         }
     }
@@ -186,7 +269,7 @@ ApplicationWindow {
         focus: true
         standardButtons: Dialog.Close
         onOpened: themeChoice.forceActiveFocus()
-        ColumnLayout {
+        ScrollView { implicitWidth: 350; implicitHeight: Math.min(440,win.height-100); ColumnLayout { width: 330
             Label { text: qsTr("Appearance") }
             ComboBox {
                 id: themeChoice
@@ -198,7 +281,7 @@ ApplicationWindow {
             }
             Label { text: qsTr("Shortcuts"); font.bold: true }
             Repeater {
-                model: [{label:qsTr("Search stations"),key:"search"},{label:qsTr("Play or stop"),key:"play"},{label:qsTr("Add station"),key:"add"},{label:qsTr("Toggle favorite"),key:"favorite"},{label:qsTr("Shortcuts"),key:"help"},{label:qsTr("Settings"),key:"settings"},{label:qsTr("Quit"),key:"quit"},{label:qsTr("Next station"),key:"down"},{label:qsTr("Previous station"),key:"up"},{label:qsTr("Choose a station"),key:"select"}]
+                model: [{label:qsTr("Move favorite up"),key:"moveUp"},{label:qsTr("Move favorite down"),key:"moveDown"},{label:qsTr("Favorites"),key:"favoritesTab"},{label:qsTr("Discover"),key:"discoverTab"},{label:qsTr("Recently played"),key:"recentTab"},{label:qsTr("Edit cover"),key:"coverEdit"},{label:qsTr("Refresh cover"),key:"coverRefresh"},{label:qsTr("Restore default"),key:"coverReset"},{label:qsTr("Search stations"),key:"search"},{label:qsTr("Play or stop"),key:"play"},{label:qsTr("Add station"),key:"add"},{label:qsTr("Toggle favorite"),key:"favorite"},{label:qsTr("Shortcuts"),key:"help"},{label:qsTr("Settings"),key:"settings"},{label:qsTr("Quit"),key:"quit"},{label:qsTr("Next station"),key:"down"},{label:qsTr("Previous station"),key:"up"},{label:qsTr("Choose a station"),key:"select"}]
                 delegate: RowLayout {
                     required property var modelData
                     Label { text: modelData.label; Layout.fillWidth: true }
@@ -208,7 +291,7 @@ ApplicationWindow {
                         text: keys[modelData.key]
                         onEditingFinished: {
                             let value = text.trim()
-                            if (value.length && !["search","play","add","favorite","help","settings","quit","down","up","select"].some(k => k !== modelData.key && keys[k].toLowerCase() === value.toLowerCase()))
+                            if (value.length && !["search","play","add","favorite","help","settings","quit","down","up","select","moveUp","moveDown","favoritesTab","discoverTab","recentTab","coverEdit","coverRefresh","coverReset"].some(k => k !== modelData.key && keys[k].toLowerCase() === value.toLowerCase()))
                                 keys[modelData.key] = value
                             text = keys[modelData.key]
                         }
@@ -216,6 +299,7 @@ ApplicationWindow {
                 }
             }
         }
+    }
     }
     Dialog {
         id: add; title: qsTr("Add station"); anchors.centerIn: parent; modal: true; standardButtons: Dialog.Ok | Dialog.Cancel
