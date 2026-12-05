@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=omRadio
+Comment=Internet radio
+Exec=omradio
+Icon=omradio
+Terminal=false
+Categories=AudioVideo;Audio;
+StartupWMClass=omradio

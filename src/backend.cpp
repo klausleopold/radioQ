@@ -1,0 +1,75 @@
+#include "backend.h"
+#include <QJsonDocument>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QNetworkReply>
+#include <QUrlQuery>
+#include <QMediaMetaData>
+#include <algorithm>
+
+Backend::Backend(QObject *parent, bool persistent) : QObject(parent) {
+    if (persistent) {
+        settings = std::make_unique<QSettings>("omRadio", "omRadio");
+        favorites = settings->value("favorites").toList();
+        recent = settings->value("recent").toList();
+        level = settings->value("volume", .7).toDouble();
+    }
+    browse(0, {}, {});
+}
+bool Backend::playing() const { return player && player->playbackState() == QMediaPlayer::PlayingState; }
+QString Backend::title() const { return player ? player->metaData().stringValue(QMediaMetaData::Title) : QString(); }
+bool Backend::favorite() const { return !active.isEmpty() && favorites.contains(active); }
+void Backend::save() {
+    if (settings) { settings->setValue("favorites", favorites); settings->setValue("recent", recent); settings->setValue("volume",level); }
+}
+void Backend::setVolume(double value) { level = std::clamp(value,0.,1.); if(output) output->setVolume(level); save(); emit changed(); }
+void Backend::browse(int mode, const QString &query, const QString &country) {
+    tab=mode; filter=query; nation=country; const int request=++generation;
+    shown.clear(); message.clear();
+    if(mode!=1) {
+        for(const auto &v : mode==0 ? favorites : recent) {
+            auto s=v.toMap();
+            if(s.value("name").toString().contains(query,Qt::CaseInsensitive) &&
+               (country.isEmpty() || s.value("countrycode").toString()==country)) shown << v;
+        }
+        emit changed(); return;
+    }
+    QUrl url("https://de1.api.radio-browser.info/json/stations/search");
+    QUrlQuery q; q.addQueryItem("name",query); q.addQueryItem("countrycode",country);
+    q.addQueryItem("hidebroken","true"); q.addQueryItem("order","votes"); q.addQueryItem("reverse","true"); q.addQueryItem("limit","100"); url.setQuery(q);
+    QNetworkRequest req(url); req.setRawHeader("User-Agent","omRadio/0.1"); req.setTransferTimeout(15000);
+    message=tr("Searching…"); emit changed();
+    auto *reply=network.get(req);
+    connect(reply,&QNetworkReply::finished,this,[this,reply,request]{
+        if(request==generation) {
+            message.clear();
+            if(reply->error()!=QNetworkReply::NoError) message=tr("Station directory unavailable");
+            else for(const auto &entry: QJsonDocument::fromJson(reply->readAll()).array()) {
+                auto s=entry.toObject().toVariantMap();
+                if(!s.value("url_resolved").toString().isEmpty()) shown<<s;
+            }
+            emit changed();
+        }
+        reply->deleteLater();
+    });
+}
+void Backend::start(const QVariantMap &station) {
+    if(!player) {
+        output=std::make_unique<QAudioOutput>(); player=std::make_unique<QMediaPlayer>();
+        output->setVolume(level); player->setAudioOutput(output.get());
+        connect(player.get(),&QMediaPlayer::playbackStateChanged,this,&Backend::changed);
+        connect(player.get(),&QMediaPlayer::metaDataChanged,this,&Backend::changed);
+        connect(player.get(),&QMediaPlayer::errorOccurred,this,[this]{ message=player->errorString(); emit changed(); });
+    }
+    active=station; recent.removeAll(station); recent.prepend(station); while(recent.size()>50) recent.removeLast(); save();
+    message.clear(); player->setSource(QUrl(station.value("url_resolved").toString())); player->play(); emit changed();
+}
+void Backend::play(int index) { if(index>=0 && index<shown.size()) start(shown.at(index).toMap()); }
+void Backend::toggle() { if(player) { if(playing()) player->stop(); else {message.clear();player->play();} } else if(!shown.isEmpty()) play(0); }
+void Backend::toggleFavorite() { if(active.isEmpty()) return; if(favorite()) favorites.removeAll(active); else favorites.prepend(active); save(); if(tab==0) browse(tab,filter,nation); else emit changed(); }
+void Backend::addStation(const QString &name,const QString &url) {
+    QUrl u(url); if(name.trimmed().isEmpty() || !u.isValid() || !QStringList{"http","https"}.contains(u.scheme()) || u.host().isEmpty()) return;
+    QVariantMap s{{"name",name.trimmed()},{"url_resolved",url},{"country",""},{"tags",""},{"favicon",""}};
+    if(!favorites.contains(s)) favorites.prepend(s);
+    save(); browse(0,{},{});
+}
