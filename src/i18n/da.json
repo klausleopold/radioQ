@@ -47,5 +47,20 @@
   "Language": "Sprog",
   "Genre": "Genre",
   "Codec": "Codec",
-  "Website": "Websted"
+  "Website": "Websted",
+  "All genres": "Alle genrer",
+  "All regions": "Alle regioner",
+  "Browse genres": "Gennemse genrer",
+  "Classical": "Klassisk",
+  "Clear filters": "Ryd filtre",
+  "Electronic": "Elektronisk",
+  "Jazz & Blues": "Jazz og blues",
+  "News & Talk": "Nyheder og tale",
+  "No regions available": "Ingen regioner tilgængelige",
+  "Pop": "Pop",
+  "Region": "Region",
+  "Rock": "Rock",
+  "Search regions": "Søg regioner",
+  "Soul & Funk": "Soul og funk",
+  "World Music": "Verdensmusik"
 }

@@ -43,7 +43,33 @@ QVariantList Backend::countries() const {
     });
     return result;
 }
-void Backend::browse(int mode, const QString &query, const QString &country) {
+void Backend::loadRegions(const QString &country) {
+    const int request = ++regionGeneration;
+    regionList.clear();
+    loadingRegions = country.size() == 2;
+    emit regionsChanged();
+    if (!loadingRegions) return;
+    QUrl url("https://de1.api.radio-browser.info/json/states");
+    QUrlQuery q; q.addQueryItem("hidebroken", "true"); url.setQuery(q);
+    QNetworkRequest req(url); req.setTransferTimeout(15000); req.setRawHeader("User-Agent","radioQ/0.1");
+    auto *reply = network.get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, request, country] {
+        if (request == regionGeneration) {
+            loadingRegions = false;
+            if (reply->error() == QNetworkReply::NoError) {
+                for (const auto &entry : QJsonDocument::fromJson(reply->readAll()).array()) {
+                    auto state = entry.toObject();
+                    auto name = state.value("name").toString();
+                    if (!name.trimmed().isEmpty() && state.value("countrycode").toString() == country && !regionList.contains(name))
+                        regionList.append(name);
+                }
+            }
+            emit regionsChanged();
+        }
+        reply->deleteLater();
+    });
+}
+void Backend::browse(int mode, const QString &query, const QString &country, const QString &region, const QString &genre) {
     tab=mode; filter=query; nation=country; const int request=++generation;
     shown.clear(); message.clear();
     if(mode!=1) {
@@ -62,6 +88,8 @@ void Backend::browse(int mode, const QString &query, const QString &country) {
     for (const auto &scope : scopes) {
         QUrl url("https://de1.api.radio-browser.info/json/stations/search");
         QUrlQuery q; if (!query.isEmpty()) q.addQueryItem("name",query); if (!scope.isEmpty()) q.addQueryItem("countrycode",scope);
+        if (!region.isEmpty()) { q.addQueryItem("state",region); q.addQueryItem("stateExact","true"); }
+        if (!genre.isEmpty()) { q.addQueryItem("tag",genre); q.addQueryItem("tagExact","true"); }
         q.addQueryItem("hidebroken","true"); q.addQueryItem("order","votes"); q.addQueryItem("reverse","true"); q.addQueryItem("limit","100"); url.setQuery(q);
         QNetworkRequest req(url); req.setRawHeader("User-Agent","radioQ/0.1"); req.setTransferTimeout(15000);
         auto *reply=network.get(req);

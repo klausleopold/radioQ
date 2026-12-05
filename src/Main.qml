@@ -40,23 +40,40 @@ ApplicationWindow {
     }
     Settings { id: countryPrefs; category: "countries"; property var favorites: [] }
     property string countryScope: ""
+    property string regionScope: ""
+    property string genreScope: ""
+    property bool genresExpanded: false
+    property int genreGroup: 0
+    readonly property var genreGroups: [
+        {label: qsTr("Rock"), tags: ["rock", "classic rock", "indie", "alternative", "metal"]},
+        {label: qsTr("Jazz & Blues"), tags: ["jazz", "smooth jazz", "bebop", "blues", "swing"]},
+        {label: qsTr("Pop"), tags: ["pop", "top 40", "hits", "80s", "90s"]},
+        {label: qsTr("Electronic"), tags: ["electronic", "house", "techno", "ambient", "trance"]},
+        {label: qsTr("Classical"), tags: ["classical", "baroque", "opera", "contemporary"]},
+        {label: qsTr("World Music"), tags: ["world", "latin", "reggae", "folk"]},
+        {label: qsTr("News & Talk"), tags: ["news", "talk", "culture", "sports"]},
+        {label: qsTr("Soul & Funk"), tags: ["soul", "funk", "r&b", "hip hop"]}
+    ]
+    onCountryScopeChanged: { regionScope = ""; backend.loadRegions(countryScope) }
+    readonly property bool browsingFilters: countryPopup.opened || regionPopup.opened || genreFlow.activeFocus || regionButton.activeFocus || genreButton.activeFocus
+
     property int mode: 0
     property color muted: Qt.alpha(theme.foreground, 0.65)
     property color line: Qt.alpha(theme.foreground, 0.24)
     property var station: backend.current
-    function refresh() { backend.browse(mode, search.text, mode !== 1 ? "" : countryScope === "*" ? countryPrefs.favorites.join(",") : countryScope); list.currentIndex = 0 }
+    function refresh() { backend.browse(mode, search.text, mode !== 1 ? "" : countryScope === "*" ? countryPrefs.favorites.join(",") : countryScope, mode === 1 ? regionScope : "", mode === 1 ? genreScope : ""); list.currentIndex = 0 }
     Component.onCompleted: refresh()
     Shortcut { enabled: !preferences.opened && !coverDialog.opened; sequence: keys.search; onActivated: search.forceActiveFocus() }
     Shortcut { enabled: !preferences.opened && !coverDialog.opened; sequence: keys.quit; onActivated: Qt.quit() }
-    Shortcut { sequence: keys.play; enabled: !countryPopup.opened && !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !coverDialog.opened; onActivated: backend.toggle() }
+    Shortcut { sequence: keys.play; enabled: !browsingFilters && !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !coverDialog.opened; onActivated: backend.toggle() }
     Shortcut { enabled: !preferences.opened && !coverDialog.opened; sequence: keys.add; onActivated: add.open() }
     Shortcut { enabled: !preferences.opened && !coverDialog.opened; sequence: keys.help; onActivated: help.open() }
-    Shortcut { sequence: keys.down; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus && !countryPopup.opened; onActivated: { list.forceActiveFocus(); list.incrementCurrentIndex() } }
-    Shortcut { sequence: keys.up; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus && !countryPopup.opened; onActivated: { list.forceActiveFocus(); list.decrementCurrentIndex() } }
+    Shortcut { sequence: keys.down; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus && !browsingFilters; onActivated: { list.forceActiveFocus(); list.incrementCurrentIndex() } }
+    Shortcut { sequence: keys.up; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus && !browsingFilters; onActivated: { list.forceActiveFocus(); list.decrementCurrentIndex() } }
     Shortcut { sequence: keys.select; enabled: list.activeFocus && !preferences.opened && !coverDialog.opened; onActivated: backend.play(list.currentIndex) }
-    Shortcut { sequence: keys.favorite; enabled: !countryPopup.opened && !preferences.opened && !add.opened && !help.opened && !coverDialog.opened; onActivated: { if (win.mode === 1) { if (list.currentIndex >= 0 && list.currentIndex < backend.stations.length) backend.toggleStationFavorite(backend.stations[list.currentIndex]) } else backend.toggleFavorite() } }
+    Shortcut { sequence: keys.favorite; enabled: !browsingFilters && !preferences.opened && !add.opened && !help.opened && !coverDialog.opened; onActivated: { if (win.mode === 1) { if (list.currentIndex >= 0 && list.currentIndex < backend.stations.length) backend.toggleStationFavorite(backend.stations[list.currentIndex]) } else backend.toggleFavorite() } }
     Shortcut { sequence: keys.settings; onActivated: preferences.open() }
-    readonly property bool usableKeys: !search.activeFocus && !preferences.opened && !add.opened && !help.opened && !coverDialog.opened && !countryPopup.opened
+    readonly property bool usableKeys: !search.activeFocus && !preferences.opened && !add.opened && !help.opened && !coverDialog.opened && !browsingFilters
     function moveStation(from,to) {
         if (mode !== 0 || from < 0 || to < 0 || to >= list.count) return
         backend.moveFavorite(from,to)
@@ -159,7 +176,7 @@ ApplicationWindow {
                         QuietButton {
                             id: country
                             visible: win.mode === 1
-                            Layout.preferredWidth: 180
+                            Layout.preferredWidth: Math.min(160, win.width * 0.3)
                             text: (countryScope === "" ? qsTr("All countries") : countryScope === "*" ? qsTr("Favorite countries") : (backend.countries.find(c => c.code === countryScope) || {}).label || countryScope) + "  ▾"
                             hint: qsTr("Country")
                             onClicked: countryPopup.open()
@@ -213,6 +230,98 @@ ApplicationWindow {
                                             }
                                         }
                                         ScrollBar.vertical: ScrollBar {}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    RowLayout {
+                        visible: win.mode === 1
+                        Layout.fillWidth: true
+                        QuietButton {
+                            id: regionButton
+                            objectName: "regionFilter"
+                            enabled: countryScope.length === 2
+                            Layout.fillWidth: true
+                            text: (regionScope || qsTr("All regions")) + " ▾"
+                            onClicked: regionPopup.open()
+                            Popup {
+                                id: regionPopup
+                                width: Math.min(280, win.width - 24); height: Math.min(280, win.height - 100)
+                                focus: true
+                                closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+                                onOpened: { regionSearch.clear(); regionSearch.forceActiveFocus() }
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    TextField { id: regionSearch; Layout.fillWidth: true; placeholderText: qsTr("Search regions"); Keys.onDownPressed: { regionList.currentIndex = 0; regionList.forceActiveFocus() } }
+                                    QuietButton { text: qsTr("All regions"); Layout.fillWidth: true; onClicked: { regionScope = ""; regionPopup.close(); refresh() } }
+                                    Caption { visible: backend.regionsLoading || regionList.count === 0; text: backend.regionsLoading ? qsTr("Searching…") : qsTr("No regions available") }
+                                    ListView {
+                                        id: regionList
+                                        Layout.fillWidth: true; Layout.fillHeight: true; clip: true
+                                        model: backend.regions.filter(r => r.toLowerCase().includes(regionSearch.text.toLowerCase()))
+                                        function choose(r) { if (r) { regionScope = r; regionPopup.close(); refresh() } }
+                                        Keys.onReturnPressed: choose(model[currentIndex])
+                                        delegate: QuietButton {
+                                            required property string modelData
+                                            required property int index
+                                            width: regionList.width; text: modelData
+                                            highlighted: regionList.activeFocus && regionList.currentIndex === index
+                                            onClicked: regionList.choose(modelData)
+                                        }
+                                        ScrollBar.vertical: ScrollBar {}
+                                    }
+                                }
+                            }
+                        }
+                        QuietButton {
+                            id: genreButton
+                            objectName: "genreBrowser"
+                            Layout.fillWidth: true
+                            text: (genreScope || qsTr("Browse genres")) + (genresExpanded ? " ▴" : " ▾")
+                            onClicked: genresExpanded = !genresExpanded
+                        }
+                        QuietButton {
+                            text: "×"; hint: qsTr("Clear filters")
+                            enabled: regionScope !== "" || genreScope !== ""
+                            onClicked: { regionScope = ""; genreScope = ""; refresh() }
+                        }
+                    }
+                    ScrollView {
+                        id: genreFlow
+                        objectName: "genrePanel"
+                        visible: mode === 1 && genresExpanded
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Math.min(112, genreContent.implicitHeight + 8)
+                        clip: true
+                        contentWidth: availableWidth
+                        ColumnLayout {
+                            id: genreContent
+                            width: genreFlow.availableWidth
+                            Flow {
+                                Layout.fillWidth: true; spacing: 3
+                                Repeater {
+                                    model: genreGroups
+                                    delegate: QuietButton {
+                                        required property var modelData
+                                        required property int index
+                                        objectName: "genreGroup" + index
+                                        text: modelData.label
+                                        background: Rectangle { color: genreGroup === index ? Qt.alpha(theme.accent,.22) : "transparent"; border.color: theme.accent; border.width: parent.visualFocus ? 1 : 0 }
+                                        onClicked: genreGroup = index
+                                    }
+                                }
+                            }
+                            Flow {
+                                Layout.fillWidth: true; spacing: 3
+                                Repeater {
+                                    model: [""].concat(genreGroups[genreGroup].tags)
+                                    delegate: QuietButton {
+                                        required property string modelData
+                                        objectName: "genreTag_" + modelData
+                                        text: modelData || qsTr("All genres")
+                                        background: Rectangle { color: genreScope === modelData ? Qt.alpha(theme.accent,.22) : "transparent"; border.color: theme.accent; border.width: parent.visualFocus ? 1 : 0 }
+                                        onClicked: { genreScope = modelData; refresh() }
                                     }
                                 }
                             }
@@ -304,6 +413,7 @@ ApplicationWindow {
                 Repeater {
                     model: [
                         [qsTr("Country"), infoPanel.entry.country],
+                        [qsTr("Region"), infoPanel.entry.state],
                         [qsTr("Language"), infoPanel.entry.language],
                         [qsTr("Genre"), infoPanel.entry.tags],
                         [qsTr("Quality"), infoPanel.entry.bitrate > 0 ? infoPanel.entry.bitrate + " kbps" : ""],

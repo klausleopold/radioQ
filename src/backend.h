@@ -8,6 +8,8 @@
 #include <memory>
 class Backend : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QVariantList regions READ regions NOTIFY regionsChanged)
+    Q_PROPERTY(bool regionsLoading READ regionsLoading NOTIFY regionsChanged)
     Q_PROPERTY(QVariantList countries READ countries CONSTANT)
     Q_PROPERTY(QVariantList stations READ stations NOTIFY changed)
     Q_PROPERTY(QVariantMap current READ current NOTIFY changed)
@@ -27,7 +29,10 @@ public:
     bool favorite() const;
     void setVolume(double value);
     QVariantList countries() const;
-    Q_INVOKABLE void browse(int mode, const QString &query, const QString &country);
+    Q_INVOKABLE void browse(int mode, const QString &query, const QString &country, const QString &region = {}, const QString &genre = {});
+    Q_INVOKABLE void loadRegions(const QString &country);
+    QVariantList regions() const { return regionList; }
+    bool regionsLoading() const { return loadingRegions; }
     Q_INVOKABLE void play(int index);
     Q_INVOKABLE void toggle();
     Q_INVOKABLE void toggleFavorite();
@@ -41,6 +46,7 @@ public:
     Q_PROPERTY(QVariantList covers READ covers NOTIFY coversChanged)
     QVariantList covers() const { return candidates; }
 signals:
+    void regionsChanged();
     void coversChanged();
     void changed();
 private:
@@ -48,7 +54,9 @@ private:
     void start(const QVariantMap &station);
     QVariantList favorites, recent, shown;
     QVariantMap active, overrides;
-    QVariantList candidates;
+    QVariantList candidates, regionList;
+    int regionGeneration = 0;
+    bool loadingRegions = false;
     int coverGeneration = 0;
     QNetworkAccessManager network;
     std::unique_ptr<QSettings> settings;

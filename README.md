@@ -25,3 +25,7 @@ Click a station to select it; click its leading play triangle or press Return to
 The accent-colored triangle identifies the playing station. Open station metadata via ⓘ or Ctrl+I; the separate window follows selection and hover.
 
 Ctrl+I toggles the station information sidebar, which follows selection and hover without changing playback.
+
+## Discover filters
+
+Choose a country to enable its region selector (directory-supplied regions). Expand Browse genres to browse music families and select an individual genre. Country, region, genre and station name combine; clear filters to reset region and genre.

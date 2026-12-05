@@ -446,6 +446,23 @@ private slots:
         QTest::keyClick(window, Qt::Key_B, Qt::ControlModifier);
         QTRY_VERIFY(!backend.isFavorite(selected));
         QVERIFY(backend.current().isEmpty());
+        auto *genreButton = item(window->contentItem(), "genreBrowser");
+        auto *genrePanel = item(window->contentItem(), "genrePanel");
+        QVERIFY(genreButton && genrePanel);
+        QVERIFY(!genrePanel->isVisible());
+        genreButton->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_VERIFY(genrePanel->isVisible());
+        auto *jazzGroup = item(window->contentItem(), "genreGroup1");
+        QVERIFY(jazzGroup);
+        jazzGroup->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_COMPARE(window->property("genreGroup").toInt(), 1);
+        QVERIFY(item(window->contentItem(), "genreTag_jazz"));
+        genreButton->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_VERIFY(!genrePanel->isVisible());
+        stations->forceActiveFocus();
         window->setProperty("mode", 0);
 
         auto *help = window->findChild<QObject *>("help");

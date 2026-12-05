@@ -47,5 +47,20 @@
   "Language": "Language",
   "Genre": "Genre",
   "Codec": "Codec",
-  "Website": "Website"
+  "Website": "Website",
+  "All genres": "All genres",
+  "All regions": "All regions",
+  "Browse genres": "Browse genres",
+  "Classical": "Classical",
+  "Clear filters": "Clear filters",
+  "Electronic": "Electronic",
+  "Jazz & Blues": "Jazz & Blues",
+  "News & Talk": "News & Talk",
+  "No regions available": "No regions available",
+  "Pop": "Pop",
+  "Region": "Region",
+  "Rock": "Rock",
+  "Search regions": "Search regions",
+  "Soul & Funk": "Soul & Funk",
+  "World Music": "World Music"
 }
