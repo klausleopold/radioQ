@@ -223,7 +223,7 @@ void Backend::findCovers(const QVariantMap &station, const QString &keywords) {
                 auto it = tags.globalMatch(html);
                 while(it.hasNext()) {
                     const auto tag = it.next().captured();
-                    
+
                     QMap<QString,QString> a;
                     auto pairs = attrs.globalMatch(tag);
                     while(pairs.hasNext()) { auto m=pairs.next(); a[m.captured(1).toLower()]=m.captured(3); }

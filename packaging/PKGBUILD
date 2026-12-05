@@ -1,0 +1,21 @@
+pkgname=radioq
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Minimal keyboard-friendly internet radio player'
+arch=('x86_64' 'aarch64')
+url='https://github.com/klausleopold/radioQ'
+license=('MIT')
+depends=('qt6-base' 'qt6-declarative' 'qt6-multimedia' 'qt6-multimedia-ffmpeg' 'qt6-svg' 'noto-fonts')
+makedepends=('cmake' 'git')
+source=("radioq::git+${url}.git#tag=v${pkgver}")
+sha256sums=('SKIP')
+build() {
+  cmake -S "$srcdir/radioq" -B "$srcdir/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build "$srcdir/build"
+}
+check() {
+  ctest --test-dir "$srcdir/build" --output-on-failure
+}
+package() {
+  DESTDIR="$pkgdir" cmake --install "$srcdir/build"
+}
