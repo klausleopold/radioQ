@@ -64,8 +64,14 @@ ApplicationWindow {
         list.forceActiveFocus()
     }
     function showInfo(entry) {
-        infoWindow.entry = entry
-        infoWindow.show()
+        infoPanel.entry = entry
+        infoPanel.visible = true
+    }
+    function toggleInfo() {
+        if (infoPanel.visible) infoPanel.visible = false
+        else if (list.currentIndex >= 0 && list.currentIndex < backend.stations.length)
+            showInfo(backend.stations[list.currentIndex])
+        list.forceActiveFocus()
     }
     function openCover() {
         if (list.currentIndex < 0 || list.currentIndex >= backend.stations.length) return
@@ -137,11 +143,14 @@ ApplicationWindow {
                     }
                 }
                 Item { Layout.fillWidth: true }
+                QuietButton { text: "◫"; hint: qsTr("Station information"); keyHint: "Ctrl+I"; Accessible.name: hint; highlighted: infoPanel.visible; enabled: infoPanel.visible || list.count > 0; onClicked: win.toggleInfo() }
                 QuietButton { text: "⚙"; hint: qsTr("Settings"); keyHint: keys.settings; Accessible.name: hint; onClicked: preferences.open() }
                 QuietButton { text: "+"; hint: qsTr("Add station"); keyHint: keys.add; Accessible.name: hint; onClicked: add.open() }
             }
             Rule { Layout.fillWidth: true }
-            ColumnLayout {
+            RowLayout {
+                Layout.fillWidth: true; Layout.fillHeight: true; spacing: 0
+                ColumnLayout {
                     Layout.fillWidth: true; Layout.fillHeight: true
                     Layout.margins: 12; spacing: 6
                     RowLayout {
@@ -214,14 +223,13 @@ ApplicationWindow {
                         Layout.fillWidth: true; Layout.leftMargin: 10; Layout.rightMargin: 10; spacing: 10
                         Item { Layout.preferredWidth: 28 }
                         Caption { text: qsTr("Station"); Layout.fillWidth: true }
-                        Caption { text: qsTr("Country"); Layout.preferredWidth: 125; visible: win.width >= 650 }
-                        Caption { text: qsTr("Quality"); Layout.preferredWidth: 85; visible: win.width >= 740 }
-                        Item { Layout.preferredWidth: 28 }
+                        Caption { text: qsTr("Country"); Layout.preferredWidth: 125; visible: list.width >= 650 }
+                        Caption { text: qsTr("Quality"); Layout.preferredWidth: 85; visible: list.width >= 740 }
                         QuietButton { text: "✎"; hint: qsTr("Edit cover"); keyHint: keys.coverEdit; Accessible.name: hint; enabled: list.currentIndex >= 0 && list.count > 0; onClicked: openCover() }
                     }
                     ListView {
                         id: list; objectName: "stations"
-                        onCurrentIndexChanged: if (infoWindow.visible && currentIndex >= 0 && currentIndex < backend.stations.length) infoWindow.entry = backend.stations[currentIndex]
+                        onCurrentIndexChanged: if (infoPanel.visible && currentIndex >= 0 && currentIndex < backend.stations.length) infoPanel.entry = backend.stations[currentIndex]
                         Layout.fillWidth: true; Layout.fillHeight: true; clip: true; focus: true
                         model: backend.stations
                         delegate: Rectangle {
@@ -232,7 +240,7 @@ ApplicationWindow {
                             readonly property bool live: backend.playing && modelData.url_resolved === win.station.url_resolved
                             HoverHandler {
                                 id: rowHover
-                                onHoveredChanged: if (hovered && infoWindow.visible) infoWindow.entry = stationRow.modelData
+                                onHoveredChanged: if (hovered && infoPanel.visible) infoPanel.entry = stationRow.modelData
                             }
                             color: ListView.isCurrentItem ? Qt.alpha(theme.accent,.10) : "transparent"; radius: Math.min(4,theme.radius)
                             border.width: ListView.isCurrentItem ? 1 : 0; border.color: theme.accent
@@ -241,9 +249,8 @@ ApplicationWindow {
                                 Item { Layout.preferredWidth: 28 }
                                 Logo { entry: modelData; Layout.preferredWidth: 85; Layout.preferredHeight: 34 }
                                 Label { text: modelData.name || ""; Layout.fillWidth: true; elide: Text.ElideRight }
-                                Caption { text: modelData.country || "—"; Layout.preferredWidth: 125; elide: Text.ElideRight; visible: win.width >= 650 }
-                                Caption { text: modelData.bitrate > 0 ? modelData.bitrate + " kbps" : "—"; Layout.preferredWidth: 85; visible: win.width >= 740 }
-                                Item { Layout.preferredWidth: 28 }
+                                Caption { text: modelData.country || "—"; Layout.preferredWidth: 125; elide: Text.ElideRight; visible: list.width >= 650 }
+                                Caption { text: modelData.bitrate > 0 ? modelData.bitrate + " kbps" : "—"; Layout.preferredWidth: 85; visible: list.width >= 740 }
                                 Item { Layout.preferredWidth: 32 }
                             }
                             Rule { anchors.bottom: parent.bottom; width: parent.width; visible: !parent.ListView.isCurrentItem }
@@ -251,7 +258,7 @@ ApplicationWindow {
                                 anchors.fill: parent
                                 preventStealing: win.mode === 0
                                 property real startY
-                                onPressed: mouse => { startY = mouse.y; list.currentIndex = index; list.forceActiveFocus(); if (infoWindow.visible) infoWindow.entry = modelData }
+                                onPressed: mouse => { startY = mouse.y; list.currentIndex = index; list.forceActiveFocus(); if (infoPanel.visible) infoPanel.entry = modelData }
                                 onReleased: mouse => {
                                     const delta = mouse.y-startY
                                     if (win.mode === 0 && Math.abs(delta)>20)
@@ -268,11 +275,6 @@ ApplicationWindow {
                                 onClicked: { list.currentIndex = index; list.forceActiveFocus(); backend.play(index) }
                             }
                             QuietButton {
-                                anchors.right: parent.right; anchors.rightMargin: 42; anchors.verticalCenter: parent.verticalCenter
-                                width: 28; text: "ⓘ"; hint: qsTr("Station information"); Accessible.name: hint
-                                onClicked: { list.currentIndex = index; win.showInfo(modelData) }
-                            }
-                            QuietButton {
                                 anchors.right: parent.right; anchors.rightMargin: 5; anchors.verticalCenter: parent.verticalCenter
                                 width: 32; text: { let revision = backend.stations; return backend.isFavorite(modelData) ? "★" : "☆" }
                                 hint: qsTr("Toggle favorite"); keyHint: ""
@@ -284,6 +286,43 @@ ApplicationWindow {
                         Caption { anchors.centerIn: parent; width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; visible: list.count === 0; text: backend.status || (win.mode === 0 ? qsTr("Find stations in Discover and save them here.") : qsTr("No stations found")) }
                     }
                 }
+    Rectangle {
+        id: infoPanel
+        property var entry: ({})
+        objectName: "infoSidebar"
+        visible: false
+        Layout.preferredWidth: Math.min(280, win.width * 0.40)
+        Layout.fillHeight: true
+        color: theme.background
+        Rectangle { width: 1; height: parent.height; color: win.line }
+        ScrollView {
+            anchors.fill: parent; anchors.margins: 12; contentWidth: availableWidth; clip: true
+            ColumnLayout {
+                width: infoPanel.width - 24; spacing: 10
+                Logo { entry: infoPanel.entry; Layout.preferredWidth: 100; Layout.preferredHeight: 60 }
+                Label { text: infoPanel.entry.name || ""; font.bold: true; font.pixelSize: 18; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                Repeater {
+                    model: [
+                        [qsTr("Country"), infoPanel.entry.country],
+                        [qsTr("Language"), infoPanel.entry.language],
+                        [qsTr("Genre"), infoPanel.entry.tags],
+                        [qsTr("Quality"), infoPanel.entry.bitrate > 0 ? infoPanel.entry.bitrate + " kbps" : ""],
+                        [qsTr("Codec"), infoPanel.entry.codec],
+                        [qsTr("Website"), infoPanel.entry.homepage],
+                        [qsTr("Stream URL"), infoPanel.entry.url_resolved]
+                    ]
+                    delegate: ColumnLayout {
+                        required property var modelData
+                        visible: !!modelData[1]
+                        Layout.fillWidth: true
+                        Caption { text: modelData[0] }
+                        Label { text: modelData[1] || ""; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; textFormat: Text.PlainText }
+                    }
+                }
+            }
+        }
+    }
+            }
             Rule { Layout.fillWidth: true }
             RowLayout {
                 Layout.fillWidth: true; Layout.preferredHeight: 60; Layout.leftMargin: 14; Layout.rightMargin: 14; spacing: 10
@@ -297,48 +336,7 @@ ApplicationWindow {
             }
         }
     }
-    Shortcut { sequence: "Ctrl+I"; enabled: usableKeys && list.currentIndex >= 0 && list.currentIndex < backend.stations.length; onActivated: win.showInfo(backend.stations[list.currentIndex]) }
-    ApplicationWindow {
-        id: infoWindow
-        property var entry: ({})
-        transientParent: win
-        flags: Qt.Tool
-        visible: false
-        title: qsTr("Station information")
-        width: 360; height: 310
-        color: theme.background
-        Material.theme: theme.light ? Material.Light : Material.Dark
-        Material.foreground: theme.foreground
-        Material.background: theme.background
-        Material.accent: theme.accent
-        Shortcut { sequence: "Escape"; onActivated: infoWindow.close() }
-        ScrollView {
-            anchors.fill: parent; anchors.margins: 16
-            ColumnLayout {
-                width: infoWindow.width - 32; spacing: 10
-                Logo { entry: infoWindow.entry; Layout.preferredWidth: 100; Layout.preferredHeight: 60 }
-                Label { text: infoWindow.entry.name || ""; font.bold: true; font.pixelSize: 18; Layout.fillWidth: true; wrapMode: Text.Wrap }
-                Repeater {
-                    model: [
-                        [qsTr("Country"), infoWindow.entry.country],
-                        [qsTr("Language"), infoWindow.entry.language],
-                        [qsTr("Genre"), infoWindow.entry.tags],
-                        [qsTr("Quality"), infoWindow.entry.bitrate > 0 ? infoWindow.entry.bitrate + " kbps" : ""],
-                        [qsTr("Codec"), infoWindow.entry.codec],
-                        [qsTr("Website"), infoWindow.entry.homepage],
-                        [qsTr("Stream URL"), infoWindow.entry.url_resolved]
-                    ]
-                    delegate: ColumnLayout {
-                        required property var modelData
-                        visible: !!modelData[1]
-                        Layout.fillWidth: true
-                        Caption { text: modelData[0] }
-                        Label { text: modelData[1] || ""; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; textFormat: Text.PlainText }
-                    }
-                }
-            }
-        }
-    }
+    Shortcut { sequence: "Ctrl+I"; enabled: usableKeys && (infoPanel.visible || list.count > 0); onActivated: win.toggleInfo() }
     Dialog {
         id: coverDialog
         property var entry: ({})

@@ -430,6 +430,15 @@ private slots:
         QVERIFY(backend.current().isEmpty());
         QCOMPARE(stations->property("currentIndex").toInt(), 0);
 
+        auto *sidebar = item(window->contentItem(), "infoSidebar");
+        QVERIFY(sidebar);
+        QVERIFY(!sidebar->isVisible());
+        QTest::keyClick(window, Qt::Key_I, Qt::ControlModifier);
+        QTRY_VERIFY(sidebar->isVisible());
+        QVERIFY(backend.current().isEmpty());
+        QTest::keyClick(window, Qt::Key_I, Qt::ControlModifier);
+        QTRY_VERIFY(!sidebar->isVisible());
+
         auto *help = window->findChild<QObject *>("help");
         QTest::keyClick(window, Qt::Key_F1);
         QTRY_VERIFY(help->property("opened").toBool());

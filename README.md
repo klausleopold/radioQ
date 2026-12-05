@@ -23,3 +23,5 @@ Ctrl+D add station, Ctrl+B favorite, Ctrl+, settings, F1 help, Ctrl+Q quit.
 
 Click a station to select it; click its leading play triangle or press Return to play.
 The accent-colored triangle identifies the playing station. Open station metadata via ⓘ or Ctrl+I; the separate window follows selection and hover.
+
+Ctrl+I toggles the station information sidebar, which follows selection and hover without changing playback.
