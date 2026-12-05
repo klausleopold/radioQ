@@ -63,6 +63,10 @@ ApplicationWindow {
         list.currentIndex = to
         list.forceActiveFocus()
     }
+    function showInfo(entry) {
+        infoWindow.entry = entry
+        infoWindow.show()
+    }
     function openCover() {
         if (list.currentIndex < 0 || list.currentIndex >= backend.stations.length) return
         coverDialog.entry = backend.stations[list.currentIndex]
@@ -208,6 +212,7 @@ ApplicationWindow {
                     Timer { id: debounce; interval: 350; onTriggered: refresh() }
                     RowLayout {
                         Layout.fillWidth: true; Layout.leftMargin: 10; Layout.rightMargin: 10; spacing: 10
+                        Item { Layout.preferredWidth: 28 }
                         Caption { text: qsTr("Station"); Layout.fillWidth: true }
                         Caption { text: qsTr("Country"); Layout.preferredWidth: 125; visible: win.width >= 650 }
                         Caption { text: qsTr("Quality"); Layout.preferredWidth: 85; visible: win.width >= 740 }
@@ -216,6 +221,7 @@ ApplicationWindow {
                     }
                     ListView {
                         id: list; objectName: "stations"
+                        onCurrentIndexChanged: if (infoWindow.visible && currentIndex >= 0 && currentIndex < backend.stations.length) infoWindow.entry = backend.stations[currentIndex]
                         Layout.fillWidth: true; Layout.fillHeight: true; clip: true; focus: true
                         model: backend.stations
                         delegate: Rectangle {
@@ -223,15 +229,21 @@ ApplicationWindow {
                             required property var modelData
                             required property int index
                             width: list.width; height: 46
+                            readonly property bool live: backend.playing && modelData.url_resolved === win.station.url_resolved
+                            HoverHandler {
+                                id: rowHover
+                                onHoveredChanged: if (hovered && infoWindow.visible) infoWindow.entry = stationRow.modelData
+                            }
                             color: ListView.isCurrentItem ? Qt.alpha(theme.accent,.10) : "transparent"; radius: Math.min(4,theme.radius)
                             border.width: ListView.isCurrentItem ? 1 : 0; border.color: theme.accent
                             RowLayout {
                                 anchors.fill: parent; anchors.margins: 6; spacing: 10
+                                Item { Layout.preferredWidth: 28 }
                                 Logo { entry: modelData; Layout.preferredWidth: 85; Layout.preferredHeight: 34 }
                                 Label { text: modelData.name || ""; Layout.fillWidth: true; elide: Text.ElideRight }
                                 Caption { text: modelData.country || "—"; Layout.preferredWidth: 125; elide: Text.ElideRight; visible: win.width >= 650 }
                                 Caption { text: modelData.bitrate > 0 ? modelData.bitrate + " kbps" : "—"; Layout.preferredWidth: 85; visible: win.width >= 740 }
-                                Label { text: backend.playing && modelData.url_resolved === win.station.url_resolved ? "▂▅▇" : ""; color: theme.accent; Layout.preferredWidth: 28 }
+                                Item { Layout.preferredWidth: 28 }
                                 Item { Layout.preferredWidth: 32 }
                             }
                             Rule { anchors.bottom: parent.bottom; width: parent.width; visible: !parent.ListView.isCurrentItem }
@@ -239,13 +251,26 @@ ApplicationWindow {
                                 anchors.fill: parent
                                 preventStealing: win.mode === 0
                                 property real startY
-                                onPressed: mouse => { startY = mouse.y; list.currentIndex = index; list.forceActiveFocus() }
+                                onPressed: mouse => { startY = mouse.y; list.currentIndex = index; list.forceActiveFocus(); if (infoWindow.visible) infoWindow.entry = modelData }
                                 onReleased: mouse => {
                                     const delta = mouse.y-startY
                                     if (win.mode === 0 && Math.abs(delta)>20)
                                         win.moveStation(index, Math.max(0,Math.min(list.count-1,index+Math.round(delta/stationRow.height))))
-                                    else backend.play(index)
                                 }
+                            }
+                            QuietButton {
+                                objectName: "stationPlay"
+                                anchors.left: parent.left; anchors.leftMargin: 6; anchors.verticalCenter: parent.verticalCenter
+                                width: 28; text: "▶"
+                                visible: stationRow.live || rowHover.hovered || (list.activeFocus && list.currentIndex === index) || hovered || activeFocus
+                                hint: qsTr("Play station"); keyHint: keys.select; Accessible.name: hint
+                                contentItem: Label { text: "▶"; color: stationRow.live ? theme.accent : win.muted; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                onClicked: { list.currentIndex = index; list.forceActiveFocus(); backend.play(index) }
+                            }
+                            QuietButton {
+                                anchors.right: parent.right; anchors.rightMargin: 42; anchors.verticalCenter: parent.verticalCenter
+                                width: 28; text: "ⓘ"; hint: qsTr("Station information"); Accessible.name: hint
+                                onClicked: { list.currentIndex = index; win.showInfo(modelData) }
                             }
                             QuietButton {
                                 anchors.right: parent.right; anchors.rightMargin: 5; anchors.verticalCenter: parent.verticalCenter
@@ -269,6 +294,48 @@ ApplicationWindow {
                 Label { text: "◖))"; font.pixelSize: 18 }
                 Slider { Layout.preferredWidth: 110; from: 0; to: 1; value: backend.volume; onMoved: backend.volume = value; Accessible.name: qsTr("Volume") }
                 Caption { text: Math.round(backend.volume * 100) + "%" }
+            }
+        }
+    }
+    Shortcut { sequence: "Ctrl+I"; enabled: usableKeys && list.currentIndex >= 0 && list.currentIndex < backend.stations.length; onActivated: win.showInfo(backend.stations[list.currentIndex]) }
+    ApplicationWindow {
+        id: infoWindow
+        property var entry: ({})
+        transientParent: win
+        flags: Qt.Tool
+        visible: false
+        title: qsTr("Station information")
+        width: 360; height: 310
+        color: theme.background
+        Material.theme: theme.light ? Material.Light : Material.Dark
+        Material.foreground: theme.foreground
+        Material.background: theme.background
+        Material.accent: theme.accent
+        Shortcut { sequence: "Escape"; onActivated: infoWindow.close() }
+        ScrollView {
+            anchors.fill: parent; anchors.margins: 16
+            ColumnLayout {
+                width: infoWindow.width - 32; spacing: 10
+                Logo { entry: infoWindow.entry; Layout.preferredWidth: 100; Layout.preferredHeight: 60 }
+                Label { text: infoWindow.entry.name || ""; font.bold: true; font.pixelSize: 18; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                Repeater {
+                    model: [
+                        [qsTr("Country"), infoWindow.entry.country],
+                        [qsTr("Language"), infoWindow.entry.language],
+                        [qsTr("Genre"), infoWindow.entry.tags],
+                        [qsTr("Quality"), infoWindow.entry.bitrate > 0 ? infoWindow.entry.bitrate + " kbps" : ""],
+                        [qsTr("Codec"), infoWindow.entry.codec],
+                        [qsTr("Website"), infoWindow.entry.homepage],
+                        [qsTr("Stream URL"), infoWindow.entry.url_resolved]
+                    ]
+                    delegate: ColumnLayout {
+                        required property var modelData
+                        visible: !!modelData[1]
+                        Layout.fillWidth: true
+                        Caption { text: modelData[0] }
+                        Label { text: modelData[1] || ""; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; textFormat: Text.PlainText }
+                    }
+                }
             }
         }
     }

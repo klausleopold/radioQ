@@ -422,6 +422,14 @@ private slots:
 
         QVERIFY(item(window->contentItem(), "stations"));
         QVERIFY(item(window->contentItem(), "playButton"));
+        backend.addStation("Test station", "https://example.invalid/radio");
+        auto *stations = item(window->contentItem(), "stations");
+        QTRY_COMPARE(stations->property("count").toInt(), 1);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          stations->mapToScene(QPointF(160, 20)).toPoint());
+        QVERIFY(backend.current().isEmpty());
+        QCOMPARE(stations->property("currentIndex").toInt(), 0);
+
         auto *help = window->findChild<QObject *>("help");
         QTest::keyClick(window, Qt::Key_F1);
         QTRY_VERIFY(help->property("opened").toBool());
