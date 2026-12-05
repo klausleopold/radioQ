@@ -8,6 +8,7 @@
 #include <memory>
 class Backend : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QVariantList countries READ countries CONSTANT)
     Q_PROPERTY(QVariantList stations READ stations NOTIFY changed)
     Q_PROPERTY(QVariantMap current READ current NOTIFY changed)
     Q_PROPERTY(bool playing READ playing NOTIFY changed)
@@ -25,6 +26,7 @@ public:
     double volume() const { return level; }
     bool favorite() const;
     void setVolume(double value);
+    QVariantList countries() const;
     Q_INVOKABLE void browse(int mode, const QString &query, const QString &country);
     Q_INVOKABLE void play(int index);
     Q_INVOKABLE void toggle();

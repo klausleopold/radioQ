@@ -1,12 +1,10 @@
 {
   "Add station": "Add station",
   "All countries": "All countries",
-  "Austria": "Austria",
   "Choose a station": "Choose a station",
   "Discover": "Discover",
   "Favorites": "Favorites",
   "Find stations in Discover and save them here.": "Find stations in Discover and save them here.",
-  "Germany": "Germany",
   "Live": "Live",
   "Name": "Name",
   "No stations found": "No stations found",
@@ -20,10 +18,7 @@
   "Stopped": "Stopped",
   "Stream URL": "Stream URL",
   "Toggle favorite": "Toggle favorite",
-  "USA": "USA",
-  "United Kingdom": "United Kingdom",
   "Volume": "Volume",
-  "Spain": "Spanien",
   "Settings": "Indstillinger",
   "Appearance": "Udseende",
   "Light": "Lys",
@@ -43,5 +38,7 @@
   "Choose a station logo": "Choose a station logo",
   "Station": "Station",
   "Country": "Land",
-  "Quality": "Kvalitet"
+  "Quality": "Kvalitet",
+  "Favorite countries": "Favoritlande",
+  "Search countries": "Søg efter lande"
 }

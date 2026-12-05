@@ -38,23 +38,25 @@ ApplicationWindow {
         property string coverRefresh: "Ctrl+R"
         property string coverReset: "Ctrl+Shift+R"
     }
+    Settings { id: countryPrefs; category: "countries"; property var favorites: [] }
+    property string countryScope: ""
     property int mode: 0
     property color muted: Qt.alpha(theme.foreground, 0.65)
     property color line: Qt.alpha(theme.foreground, 0.24)
     property var station: backend.current
-    function refresh() { backend.browse(mode, search.text, country.currentValue); list.currentIndex = 0 }
+    function refresh() { backend.browse(mode, search.text, mode !== 1 ? "" : countryScope === "*" ? countryPrefs.favorites.join(",") : countryScope); list.currentIndex = 0 }
     Component.onCompleted: refresh()
     Shortcut { enabled: !preferences.opened && !coverDialog.opened; sequence: keys.search; onActivated: search.forceActiveFocus() }
     Shortcut { enabled: !preferences.opened && !coverDialog.opened; sequence: keys.quit; onActivated: Qt.quit() }
-    Shortcut { sequence: keys.play; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !coverDialog.opened; onActivated: backend.toggle() }
+    Shortcut { sequence: keys.play; enabled: !countryPopup.opened && !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !coverDialog.opened; onActivated: backend.toggle() }
     Shortcut { enabled: !preferences.opened && !coverDialog.opened; sequence: keys.add; onActivated: add.open() }
     Shortcut { enabled: !preferences.opened && !coverDialog.opened; sequence: keys.help; onActivated: help.open() }
-    Shortcut { sequence: keys.down; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus; onActivated: { list.forceActiveFocus(); list.incrementCurrentIndex() } }
-    Shortcut { sequence: keys.up; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus; onActivated: { list.forceActiveFocus(); list.decrementCurrentIndex() } }
+    Shortcut { sequence: keys.down; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus && !countryPopup.opened; onActivated: { list.forceActiveFocus(); list.incrementCurrentIndex() } }
+    Shortcut { sequence: keys.up; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus && !countryPopup.opened; onActivated: { list.forceActiveFocus(); list.decrementCurrentIndex() } }
     Shortcut { sequence: keys.select; enabled: list.activeFocus && !preferences.opened && !coverDialog.opened; onActivated: backend.play(list.currentIndex) }
     Shortcut { sequence: keys.favorite; enabled: !preferences.opened && !add.opened && !help.opened && !coverDialog.opened; onActivated: backend.toggleFavorite() }
     Shortcut { sequence: keys.settings; onActivated: preferences.open() }
-    readonly property bool usableKeys: !search.activeFocus && !preferences.opened && !add.opened && !help.opened && !coverDialog.opened
+    readonly property bool usableKeys: !search.activeFocus && !preferences.opened && !add.opened && !help.opened && !coverDialog.opened && !countryPopup.opened
     function moveStation(from,to) {
         if (mode !== 0 || from < 0 || to < 0 || to >= list.count) return
         backend.moveFavorite(from,to)
@@ -141,12 +143,66 @@ ApplicationWindow {
                     RowLayout {
                         Layout.fillWidth: true
                         TextField { id: search; implicitHeight: 30; Layout.fillWidth: true; placeholderText: qsTr("Search stations"); onTextEdited: debounce.restart(); onAccepted: refresh() }
-                        ComboBox {
+                        QuietButton {
                             id: country
-                            implicitHeight: 30; Layout.preferredWidth: 150
-                            textRole: "label"; valueRole: "code"
-                            model: [{label:qsTr("All countries"),code:""},{label:qsTr("Austria"),code:"AT"},{label:qsTr("Germany"),code:"DE"},{label:qsTr("Spain"),code:"ES"},{label:qsTr("United Kingdom"),code:"GB"},{label:qsTr("USA"),code:"US"}]
-                            onActivated: refresh()
+                            visible: win.mode === 1
+                            Layout.preferredWidth: 180
+                            text: (countryScope === "" ? qsTr("All countries") : countryScope === "*" ? qsTr("Favorite countries") : (backend.countries.find(c => c.code === countryScope) || {}).label || countryScope) + "  ▾"
+                            hint: qsTr("Country")
+                            onClicked: countryPopup.open()
+                            Popup {
+                                id: countryPopup
+                                x: country.width - width; y: country.height; width: 290; height: Math.min(380,win.height-country.height-80)
+                                focus: true
+                                closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+                                onOpened: { countrySearch.clear(); countrySearch.forceActiveFocus() }
+                                ColumnLayout {
+                                    anchors.fill: parent; spacing: 3
+                                    TextField { id: countrySearch; Layout.fillWidth: true; placeholderText: qsTr("Search countries"); Keys.onDownPressed: { countryList.currentIndex = 0; countryList.forceActiveFocus() } }
+                                    QuietButton { Layout.fillWidth: true; text: qsTr("All countries"); onClicked: { countryScope=""; countryPopup.close(); refresh() } }
+                                    QuietButton { Layout.fillWidth: true; text: qsTr("Favorite countries"); enabled: countryPrefs.favorites.length>0; onClicked: { countryScope="*"; countryPopup.close(); refresh() } }
+                                    ListView {
+                                        id: countryList
+                                        Layout.fillWidth: true; Layout.fillHeight: true; clip: true
+                                        model: {
+                                            let matches = backend.countries.filter(c => c.label.toLowerCase().includes(countrySearch.text.toLowerCase()) || c.code.toLowerCase().includes(countrySearch.text.toLowerCase()))
+                                            let fav = matches.filter(c => countryPrefs.favorites.includes(c.code))
+                                            let other = matches.filter(c => !countryPrefs.favorites.includes(c.code))
+                                            return fav.concat(fav.length && other.length ? [{code:"",label:"---"}] : [],other)
+                                        }
+                                        function selectCountry(c) { if (c && c.code) { countryScope=c.code; countryPopup.close(); refresh() } }
+                                        function toggleCountry(c) {
+                                            if (!c || !c.code) return
+                                            let f = countryPrefs.favorites.slice()
+                                            let i = f.indexOf(c.code)
+                                            if (i < 0) f.push(c.code); else f.splice(i,1)
+                                            countryPrefs.favorites=f
+                                            if (countryScope === "*") { if (!f.length) countryScope=""; refresh() }
+                                        }
+                                        Keys.onReturnPressed: selectCountry(model[currentIndex])
+                                        Keys.onSpacePressed: toggleCountry(model[currentIndex])
+                                        delegate: RowLayout {
+                                            required property var modelData
+                                            required property int index
+                                            width: countryList.width; height: 30
+                                            Rectangle { Layout.preferredWidth: 3; Layout.fillHeight: true; color: countryList.activeFocus && countryList.currentIndex === index ? theme.accent : "transparent" }
+                                            QuietButton {
+                                                Layout.fillWidth: true; text: modelData.label; enabled: !!modelData.code
+                                                font.bold: countryList.currentIndex === index
+                                                highlighted: countryList.activeFocus && countryList.currentIndex === index
+                                                onClicked: countryList.selectCountry(modelData)
+                                            }
+                                            QuietButton {
+                                                visible: !!modelData.code
+                                                text: countryPrefs.favorites.includes(modelData.code) ? "★" : "☆"
+                                                hint: qsTr("Toggle favorite"); keyHint: "Space"
+                                                onClicked: countryList.toggleCountry(modelData)
+                                            }
+                                        }
+                                        ScrollBar.vertical: ScrollBar {}
+                                    }
+                                }
+                            }
                         }
                     }
                     Timer { id: debounce; interval: 350; onTriggered: refresh() }
@@ -295,7 +351,7 @@ ApplicationWindow {
     Dialog {
         id: add; title: qsTr("Add station"); anchors.centerIn: parent; modal: true; standardButtons: Dialog.Ok | Dialog.Cancel
         onOpened: nameField.forceActiveFocus()
-        onAccepted: { win.mode=0; search.clear(); country.currentIndex=0; backend.addStation(nameField.text,urlField.text) }
+        onAccepted: { win.mode=0; search.clear(); countryScope=""; backend.addStation(nameField.text,urlField.text) }
         ColumnLayout { TextField { id: nameField; placeholderText: qsTr("Name"); Layout.preferredWidth: 330 } TextField { id: urlField; placeholderText: qsTr("Stream URL"); Layout.fillWidth: true } }
     }
     Dialog { id: help; objectName: "help"; title: qsTr("Shortcuts"); anchors.centerIn: parent; modal: true; standardButtons: Dialog.Close

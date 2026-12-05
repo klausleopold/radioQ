@@ -7,6 +7,7 @@
 #include <QRegularExpression>
 #include <QMediaMetaData>
 #include <algorithm>
+#include <QLocale>
 
 Backend::Backend(QObject *parent, bool persistent) : QObject(parent) {
     if (persistent) {
@@ -28,6 +29,20 @@ void Backend::save() {
     if (settings) { settings->setValue("covers", overrides); settings->setValue("favorites", favorites); settings->setValue("recent", recent); settings->setValue("volume",level); }
 }
 void Backend::setVolume(double value) { level = std::clamp(value,0.,1.); if(output) output->setVolume(level); save(); emit changed(); }
+QVariantList Backend::countries() const {
+    QVariantList result;
+    // ISO 3166-1 includes territories without a dedicated Qt locale.
+    const auto codes = QStringLiteral("AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW").split(' ');
+    for (const auto &code : codes) {
+        auto territory = QLocale::codeToTerritory(code);
+        auto label = territory == QLocale::AnyTerritory ? code : QLocale::territoryToString(territory);
+        result.append(QVariantMap{{"code",code},{"label",label}});
+    }
+    std::sort(result.begin(),result.end(),[](const QVariant &a,const QVariant &b){
+        return a.toMap().value("label").toString().localeAwareCompare(b.toMap().value("label").toString()) < 0;
+    });
+    return result;
+}
 void Backend::browse(int mode, const QString &query, const QString &country) {
     tab=mode; filter=query; nation=country; const int request=++generation;
     shown.clear(); message.clear();
@@ -39,24 +54,38 @@ void Backend::browse(int mode, const QString &query, const QString &country) {
         }
         emit changed(); return;
     }
-    QUrl url("https://de1.api.radio-browser.info/json/stations/search");
-    QUrlQuery q; if (!query.isEmpty()) q.addQueryItem("name",query); if (!country.isEmpty()) q.addQueryItem("countrycode",country);
-    q.addQueryItem("hidebroken","true"); q.addQueryItem("order","votes"); q.addQueryItem("reverse","true"); q.addQueryItem("limit","100"); url.setQuery(q);
-    QNetworkRequest req(url); req.setRawHeader("User-Agent","radioQ/0.1"); req.setTransferTimeout(15000);
+    const auto countries = country.split(',', Qt::SkipEmptyParts);
+    const auto scopes = countries.isEmpty() ? QStringList{QString()} : countries;
+    auto remaining = std::make_shared<int>(scopes.size());
+    auto successes = std::make_shared<int>(0);
     message=tr("Searching…"); emit changed();
-    auto *reply=network.get(req);
-    connect(reply,&QNetworkReply::finished,this,[this,reply,request]{
-        if(request==generation) {
-            message.clear();
-            if(reply->error()!=QNetworkReply::NoError) message=tr("Station directory unavailable");
-            else for(const auto &entry: QJsonDocument::fromJson(reply->readAll()).array()) {
-                auto s=entry.toObject().toVariantMap();
-                if(!s.value("url_resolved").toString().isEmpty()) shown<<s;
+    for (const auto &scope : scopes) {
+        QUrl url("https://de1.api.radio-browser.info/json/stations/search");
+        QUrlQuery q; if (!query.isEmpty()) q.addQueryItem("name",query); if (!scope.isEmpty()) q.addQueryItem("countrycode",scope);
+        q.addQueryItem("hidebroken","true"); q.addQueryItem("order","votes"); q.addQueryItem("reverse","true"); q.addQueryItem("limit","100"); url.setQuery(q);
+        QNetworkRequest req(url); req.setRawHeader("User-Agent","radioQ/0.1"); req.setTransferTimeout(15000);
+        auto *reply=network.get(req);
+        connect(reply,&QNetworkReply::finished,this,[this,reply,request,remaining,successes]{
+            if(request==generation) {
+                if(reply->error()==QNetworkReply::NoError) {
+                    ++*successes;
+                    for(const auto &entry: QJsonDocument::fromJson(reply->readAll()).array()) {
+                        auto s=entry.toObject().toVariantMap();
+                        if(!s.value("url_resolved").toString().isEmpty()) shown<<s;
+                    }
+                }
+                if (--*remaining == 0) {
+                    message = *successes ? QString() : tr("Station directory unavailable");
+                    std::stable_sort(shown.begin(),shown.end(),[](const QVariant &a,const QVariant &b){
+                        return a.toMap().value("votes").toInt() > b.toMap().value("votes").toInt();
+                    });
+                    while(shown.size()>100) shown.removeLast();
+                    emit changed();
+                }
             }
-            emit changed();
-        }
-        reply->deleteLater();
-    });
+            reply->deleteLater();
+        });
+    }
 }
 void Backend::start(const QVariantMap &station) {
     if(!player) {
