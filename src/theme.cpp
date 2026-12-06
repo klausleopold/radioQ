@@ -2,6 +2,8 @@
 #include "theme.h"
 
 #include <QDir>
+#include <QPalette>
+#include <QEvent>
 #include <QGuiApplication>
 #include <QStyleHints>
 #include <QSettings>
@@ -15,7 +17,7 @@
 
 namespace {
 
-// Without Omarchy: a dark surface and Omarchy's fallback yellow.
+// Fallback semantic colors, and defaults for incomplete Omarchy palettes.
 const QHash<QString, QColor> &fallbackColors() {
     static const QHash<QString, QColor> colors{
         {"accent", QColor("#FFD60A")},  {"background", QColor("#0e0e10")}, {"foreground", QColor("#e6e6e9")},
@@ -48,10 +50,13 @@ double luminance(const QColor &c) {
 
 Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, const QString &hyprlandEvents)
     : QObject(parent),
-      m_directory(directory.isEmpty() ? QDir::homePath() + "/.local/state/omarchy/current" : directory) {
+      m_directory(directory.isEmpty() && !qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE") ? QDir::homePath() + "/.local/state/omarchy/current" : directory) {
     m_persistent = directory.isEmpty();
     if (m_persistent)
-        m_mode = QSettings("radioQ", "radioQ").value("themeMode", "omarchy").toString();
+        m_mode = QSettings("radioQ", "radioQ").value("themeMode", "system").toString();
+    // Both former automatic modes now select the native system theme.
+    if (m_mode != "light" && m_mode != "dark") m_mode = "system";
+    qGuiApp->installEventFilter(this);
     connect(qGuiApp->styleHints(), &QStyleHints::colorSchemeChanged, this, [this] { emit changed(); });
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
@@ -112,7 +117,7 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, 
     if (!events.isEmpty())
         m_events.connectToServer(events, QIODevice::ReadOnly);
     refreshRounding();
-    reload();
+    if (!m_directory.isEmpty()) reload();
 }
 
 Theme::~Theme() {
@@ -173,27 +178,48 @@ Theme::Palette Theme::readThemeColors(const QString &path) {
     return palette;
 }
 
+bool Theme::eventFilter(QObject *watched, QEvent *event) {
+    if (watched == qGuiApp && event->type() == QEvent::ApplicationPaletteChange)
+        emit changed();
+    return QObject::eventFilter(watched, event);
+}
+
 bool Theme::light() const {
-    if (m_mode == "omarchy" && (!m_colors.isEmpty() || !m_persistent)) return m_light;
-    return m_mode == "light" || ((m_mode == "system" || m_mode == "omarchy") &&
-        qGuiApp->styleHints()->colorScheme() == Qt::ColorScheme::Light);
+    if (m_mode == "light") return true;
+    if (m_mode == "dark") return false;
+    if (!m_colors.isEmpty()) return m_light;
+    const auto scheme = qGuiApp->styleHints()->colorScheme();
+    if (scheme != Qt::ColorScheme::Unknown) return scheme == Qt::ColorScheme::Light;
+    return luminance(qGuiApp->palette().color(QPalette::Window)) > .179;
 }
 void Theme::setMode(const QString &mode) {
-    if (!QStringList{"light", "dark", "system", "omarchy"}.contains(mode) || mode == m_mode) return;
-    m_mode = mode;
-    if (m_persistent) QSettings("radioQ", "radioQ").setValue("themeMode", mode);
+    const QString normalized = mode == "omarchy" ? "system" : mode;
+    if (!QStringList{"light", "dark", "system"}.contains(normalized) || normalized == m_mode) return;
+    m_mode = normalized;
+    if (m_persistent) QSettings("radioQ", "radioQ").setValue("themeMode", normalized);
     emit changed();
 }
 QColor Theme::color(const QString &key) const {
-    if (m_mode != "omarchy" || (m_persistent && m_colors.isEmpty())) {
-        if (key == "background") return QColor(light() ? "#f7f8fa" : "#191c23");
-        if (key == "foreground") return QColor(light() ? "#202634" : "#e5e7ed");
-        if (key == "accent") return QColor(light() ? "#375ea9" : "#90b0ff");
-        if (key == "selection") return QColor(light() ? "#e2e8f5" : "#303b50");
-        if (key == "muted") return QColor(light() ? "#596273" : "#a2aabc");
+    if (m_mode == "system") {
+        if (const auto it = m_colors.constFind(key); it != m_colors.constEnd())
+            return *it;
+        if (!m_colors.isEmpty()) return fallbackColors().value(key, fallbackColors().value("foreground"));
+        const QPalette palette = qGuiApp->palette();
+        // Some platforms report a color scheme before exposing a matching
+        // palette. Use the readable built-in palette in that case.
+        if ((luminance(palette.color(QPalette::Window)) > .179) == light()) {
+            if (key == "background") return palette.color(QPalette::Window);
+            if (key == "foreground") return palette.color(QPalette::WindowText);
+            if (key == "accent") return palette.color(QPalette::Accent);
+            if (key == "selection") return palette.color(QPalette::Highlight);
+            if (key == "muted") return palette.color(QPalette::PlaceholderText);
+        }
     }
-    if (const auto it = m_colors.constFind(key); it != m_colors.constEnd())
-        return *it;
+    if (key == "background") return QColor(light() ? "#f7f8fa" : "#191c23");
+    if (key == "foreground") return QColor(light() ? "#202634" : "#e5e7ed");
+    if (key == "accent") return QColor(light() ? "#375ea9" : "#90b0ff");
+    if (key == "selection") return QColor(light() ? "#e2e8f5" : "#303b50");
+    if (key == "muted") return QColor(light() ? "#596273" : "#a2aabc");
     return fallbackColors().value(key, fallbackColors().value("foreground"));
 }
 

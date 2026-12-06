@@ -126,6 +126,46 @@ ApplicationWindow {
             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
         }
     }
+    component SettingsChoice: QuietButton {
+        id: choice
+        property bool selected: false
+        Layout.fillWidth: true; Layout.preferredWidth: 1
+        Layout.preferredHeight: 28
+        topInset: 0; bottomInset: 0; leftInset: 0; rightInset: 0
+        topPadding: 2; bottomPadding: 2; leftPadding: 5; rightPadding: 5
+        font.bold: selected
+        Accessible.checkable: true
+        Accessible.checked: selected
+        Accessible.name: text
+        background: Rectangle {
+            radius: Math.min(3, theme.radius)
+            color: choice.selected ? Qt.alpha(theme.accent,.18) : choice.hovered ? Qt.alpha(theme.foreground,.08) : "transparent"
+            border.width: 1
+            border.color: choice.visualFocus || choice.selected ? theme.accent : win.line
+        }
+        contentItem: Label {
+            text: choice.text; font: choice.font; color: theme.foreground
+            elide: Text.ElideRight
+            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+        }
+        Keys.onReturnPressed: choice.clicked()
+    }
+    component SettingsField: TextField {
+        id: field
+        Layout.preferredHeight: 24
+        topInset: 0; bottomInset: 0; leftInset: 0; rightInset: 0
+        topPadding: 2; bottomPadding: 2; leftPadding: 5; rightPadding: 5
+        font.pixelSize: 12; color: theme.foreground
+        placeholderTextColor: win.muted
+        verticalAlignment: Text.AlignVCenter
+        selectByMouse: true
+        background: Rectangle {
+            radius: Math.min(3, theme.radius)
+            color: Qt.alpha(theme.foreground, field.activeFocus ? .07 : .035)
+            border.width: 1
+            border.color: field.activeFocus ? theme.accent : win.line
+        }
+    }
     component Rule: Rectangle { color: win.line; implicitHeight: 1 }
     component Caption: Label { color: win.muted; font.pixelSize: 12 }
     component Logo: Item {
@@ -467,6 +507,7 @@ ApplicationWindow {
         anchors.centerIn: parent
         modal: true; focus: true
         standardButtons: Dialog.Close
+        Binding { target: coverDialog.standardButton(Dialog.Close); property: "text"; value: qsTr("Close") }
         onOpened: { coverUrl.text = backend.cover(entry); custom.checked = false; coverKeywords.text = (entry.name || "").split("|")[0].trim() + " logo"; backend.findCovers(entry); coverKeywords.forceActiveFocus(); coverKeywords.selectAll() }
         Shortcut { sequence: keys.coverRefresh; enabled: coverDialog.opened; onActivated: backend.findCovers(coverDialog.entry,coverKeywords.text) }
         Shortcut { sequence: keys.coverReset; enabled: coverDialog.opened; onActivated: { backend.setCover(coverDialog.entry,""); coverUrl.text = backend.cover(coverDialog.entry) } }
@@ -533,55 +574,56 @@ ApplicationWindow {
                 Keys.onReturnPressed: preferences.close()
             }
         }
+        function matchesShortcut(entry) {
+            const query = shortcutSearch.text.trim().toLowerCase()
+            return !query || entry.label.toLowerCase().includes(query) || keys[entry.key].toLowerCase().includes(query)
+        }
         onOpened: {
+            shortcutSearch.clear()
             shortcutScroll.contentItem.contentY = 0
-            themeOptions.itemAt(Math.max(0, ["light","dark","system","omarchy"].indexOf(theme.mode))).forceActiveFocus()
+            themeOptions.itemAt(Math.max(0, ["light","dark","system"].indexOf(theme.mode))).forceActiveFocus()
         }
         ColumnLayout {
             anchors.fill: parent; spacing: 8
             Caption { text: qsTr("Appearance"); font.bold: true }
-            GridLayout {
-                columns: 2
-                Layout.fillWidth: true
-                columnSpacing: 4; rowSpacing: 4
+            RowLayout {
+                Layout.fillWidth: true; spacing: 4
                 Repeater {
                     id: themeOptions
-                    model: [{label:qsTr("Light"),value:"light"},{label:qsTr("Dark"),value:"dark"},{label:qsTr("Follow system"),value:"system"},{label:qsTr("Omarchy / system theme"),value:"omarchy"}]
-                    delegate: QuietButton {
-                        id: themeOption
+                    model: [{label:qsTr("Light"),value:"light"},{label:qsTr("Dark"),value:"dark"},{label:qsTr("System theme"),value:"system"}]
+                    delegate: SettingsChoice {
                         required property var modelData
                         objectName: "theme_" + modelData.value
-                        Layout.fillWidth: true; Layout.preferredWidth: 1
-                        Layout.preferredHeight: 28
-                        topInset: 0; bottomInset: 0; leftInset: 0; rightInset: 0
-                        topPadding: 2; bottomPadding: 2; leftPadding: 5; rightPadding: 5
                         text: modelData.label
-                        readonly property bool selected: theme.mode === modelData.value
-                        font.bold: selected
-                        Accessible.checkable: true
-                        Accessible.checked: selected
-                        Accessible.name: text
-                        background: Rectangle {
-                            radius: Math.min(3, theme.radius)
-                            color: themeOption.selected ? Qt.alpha(theme.accent,.18) : themeOption.hovered ? Qt.alpha(theme.foreground,.08) : "transparent"
-                            border.width: 1
-                            border.color: themeOption.visualFocus || themeOption.selected ? theme.accent : win.line
-                        }
-                        contentItem: Label {
-                            text: themeOption.text
-                            font: themeOption.font
-                            color: theme.foreground
-                            elide: Text.ElideRight
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
+                        selected: theme.mode === modelData.value
                         onClicked: theme.mode = modelData.value
-                        Keys.onReturnPressed: theme.mode = modelData.value
+                    }
+                }
+            }
+            Caption { text: qsTr("Language"); font.bold: true }
+            RowLayout {
+                Layout.fillWidth: true; spacing: 4
+                Repeater {
+                    model: [{label:"English",value:"en"},{label:"Deutsch",value:"de"},{label:qsTr("System language"),value:"system"}]
+                    delegate: SettingsChoice {
+                        required property var modelData
+                        objectName: "language_" + modelData.value
+                        text: modelData.label
+                        selected: translator.mode === modelData.value
+                        onClicked: translator.mode = modelData.value
                     }
                 }
             }
             Rule { Layout.fillWidth: true }
             Caption { text: qsTr("Shortcuts"); font.bold: true }
+            SettingsField {
+                id: shortcutSearch
+                objectName: "shortcutSearch"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Search shortcuts")
+                Accessible.name: placeholderText
+                onTextChanged: shortcutScroll.contentItem.contentY = 0
+            }
             ScrollView {
                 id: shortcutScroll
                 objectName: "shortcutScroll"
@@ -593,34 +635,28 @@ ApplicationWindow {
                     id: shortcutRows
                     width: shortcutScroll.availableWidth - 8
                     spacing: 1
+                    Caption {
+                        objectName: "noShortcutResults"
+                        visible: !shortcutRepeater.model.some(entry => preferences.matchesShortcut(entry))
+                        text: qsTr("No matching shortcuts")
+                    }
                     Repeater {
+                        id: shortcutRepeater
                         model: [{label:qsTr("Move favorite up"),key:"moveUp"},{label:qsTr("Move favorite down"),key:"moveDown"},{label:qsTr("Favorites"),key:"favoritesTab"},{label:qsTr("Discover"),key:"discoverTab"},{label:qsTr("Recently played"),key:"recentTab"},{label:qsTr("Edit cover"),key:"coverEdit"},{label:qsTr("Refresh cover"),key:"coverRefresh"},{label:qsTr("Restore default"),key:"coverReset"},{label:qsTr("Search stations"),key:"search"},{label:qsTr("Play or stop"),key:"play"},{label:qsTr("Add station"),key:"add"},{label:qsTr("Toggle favorite"),key:"favorite"},{label:qsTr("Shortcuts"),key:"help"},{label:qsTr("Settings"),key:"settings"},{label:qsTr("Quit"),key:"quit"},{label:qsTr("Next station"),key:"down"},{label:qsTr("Previous station"),key:"up"},{label:qsTr("Choose a station"),key:"select"}]
                         delegate: RowLayout {
                             id: shortcutRow
                             required property var modelData
+                            visible: preferences.matchesShortcut(modelData)
                             Layout.fillWidth: true
                             spacing: 8
                             Label { text: modelData.label; Layout.fillWidth: true; elide: Text.ElideRight }
-                            TextField {
+                            SettingsField {
                                 id: keyField
                                 objectName: "shortcut_" + modelData.key
                                 Layout.preferredWidth: 114
-                                Layout.preferredHeight: 24
-                                topInset: 0; bottomInset: 0; leftInset: 0; rightInset: 0
-                                topPadding: 2; bottomPadding: 2; leftPadding: 5; rightPadding: 5
-                                font.pixelSize: 12
-                                color: theme.foreground
                                 horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
                                 Accessible.name: modelData.label
                                 text: keys[modelData.key]
-                                selectByMouse: true
-                                background: Rectangle {
-                                    radius: Math.min(3, theme.radius)
-                                    color: Qt.alpha(theme.foreground, keyField.activeFocus ? .07 : .035)
-                                    border.width: 1
-                                    border.color: keyField.activeFocus ? theme.accent : win.line
-                                }
                                 onActiveFocusChanged: if (activeFocus) {
                                     const view = shortcutScroll.contentItem
                                     const top = shortcutRow.mapToItem(shortcutRows,0,0).y
@@ -643,11 +679,14 @@ ApplicationWindow {
     }
     Dialog {
         id: add; title: qsTr("Add station"); anchors.centerIn: parent; modal: true; standardButtons: Dialog.Ok | Dialog.Cancel
+        Binding { target: add.standardButton(Dialog.Ok); property: "text"; value: qsTr("OK") }
+        Binding { target: add.standardButton(Dialog.Cancel); property: "text"; value: qsTr("Cancel") }
         onOpened: nameField.forceActiveFocus()
         onAccepted: { win.mode=0; search.clear(); countryScope=""; backend.addStation(nameField.text,urlField.text) }
         ColumnLayout { TextField { id: nameField; placeholderText: qsTr("Name"); Layout.preferredWidth: 330 } TextField { id: urlField; placeholderText: qsTr("Stream URL"); Layout.fillWidth: true } }
     }
     Dialog { id: help; objectName: "help"; title: qsTr("Shortcuts"); anchors.centerIn: parent; modal: true; standardButtons: Dialog.Close
+        Binding { target: help.standardButton(Dialog.Close); property: "text"; value: qsTr("Close") }
         Label { text: keys.search + "   " + qsTr("Search stations") + "\n" + keys.add + "   " + qsTr("Add station") + "\n" + keys.play + "   " + qsTr("Play or stop") + "\n" + keys.up + " / " + keys.down + " / " + keys.select + "   " + qsTr("Choose a station") + "\n" + keys.quit + "   " + qsTr("Quit") }
     }
 }

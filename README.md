@@ -13,7 +13,8 @@ A minimal, keyboard-friendly internet radio player for Linux, built with Qt 6 an
 - Discover stations by name, country, region and genre using Radio Browser.
 - Save and reorder favorites; revisit recently played stations.
 - See station metadata, choose custom artwork and adjust volume.
-- Follow the system or Omarchy theme, or choose light or dark mode.
+- Follow the native system theme (Omarchy colors, or the desktop palette provided by Qt), or choose a fixed light or dark mode.
+- Choose English, German, or the system UI language; search editable shortcuts by action or key combination.
 - Navigate with configurable keyboard shortcuts.
 - Control playback from the desktop media widget or hardware media keys via MPRIS 2 (Omarchy, KDE Plasma, GNOME and other MPRIS clients).
 - Use the command-line player independently of the desktop application.

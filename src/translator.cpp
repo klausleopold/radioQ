@@ -8,18 +8,34 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
+#include <QSettings>
 #include <QRegularExpression>
 
 Translator::Translator(const QString &languageFile, const QString &catalogDirectory, QObject *parent)
     : QTranslator(parent),
       m_languageFile(languageFile.isEmpty() ? QDir::homePath() + "/.config/omarchy/language" : languageFile),
       m_catalogDirectory(catalogDirectory) {
+    m_persistent = languageFile.isEmpty();
+    if (m_persistent) {
+        m_mode = QSettings("radioQ", "radioQ").value("languageMode", "system").toString();
+        if (!QStringList{"en", "de", "system"}.contains(m_mode)) m_mode = "system";
+        if (qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE")) m_languageFile.clear();
+    }
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this] { m_debounce.start(); });
     connect(&m_debounce, &QTimer::timeout, this, &Translator::reload);
     reload();
+}
+
+void Translator::setMode(const QString &mode) {
+    if (!QStringList{"en", "de", "system"}.contains(mode) || mode == m_mode) return;
+    m_mode = mode;
+    if (m_persistent) QSettings("radioQ", "radioQ").setValue("languageMode", mode);
+    const QString previousLanguage = language();
+    reload();
+    if (language() == previousLanguage) emit changed();
 }
 
 QString Translator::language() const {
@@ -121,15 +137,35 @@ void Translator::reload() {
     // omarchy-language replaces the file, which drops it from the watch, and a
     // first pick creates it, and maybe its directory; watch the nearest
     // existing directory too and re-arm every time.
-    QString directory = QFileInfo(m_languageFile).absolutePath();
-    while (!QFileInfo::exists(directory) && directory != "/")
-        directory = QFileInfo(directory).absolutePath();
-    m_watcher.addPath(directory);
-    if (QFileInfo::exists(m_languageFile))
-        m_watcher.addPath(m_languageFile);
+    if (!m_languageFile.isEmpty()) {
+        QString directory = QFileInfo(m_languageFile).absolutePath();
+        while (!QFileInfo::exists(directory) && directory != "/")
+            directory = QFileInfo(directory).absolutePath();
+        m_watcher.addPath(directory);
+        if (QFileInfo::exists(m_languageFile))
+            m_watcher.addPath(m_languageFile);
+    }
 
     // Catalogs are compiled in, so only a different language needs a reload.
-    const QString language = readLanguage(m_languageFile);
+    QString language = m_mode;
+    if (m_mode == "system") {
+        if (!m_languageFile.isEmpty() && (!m_persistent || QFileInfo::exists(m_languageFile))) {
+            language = readLanguage(m_languageFile);
+        } else {
+            language = "en";
+            for (const auto &candidate : QLocale::system().uiLanguages()) {
+                const auto code = candidate.section('-', 0, 0);
+                if (QFile::exists(m_catalogDirectory + "/" + candidate + ".json")) {
+                    language = candidate;
+                    break;
+                }
+                if (QFile::exists(m_catalogDirectory + "/" + code + ".json")) {
+                    language = code;
+                    break;
+                }
+            }
+        }
+    }
     if (language == this->language())
         return;
 
