@@ -67,5 +67,7 @@
   "Search shortcuts": "Search shortcuts",
   "OK": "OK",
   "Cancel": "Cancel",
-  "No matching shortcuts": "No matching shortcuts"
+  "No matching shortcuts": "No matching shortcuts",
+  "Press keys…": "Press keys…",
+  "%1 is already assigned to %2.": "%1 is already assigned to %2."
 }

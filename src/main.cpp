@@ -15,6 +15,7 @@
 #include "cli.h"
 #include "theme.h"
 #include "translator.h"
+#include "shortcutkeys.h"
 
 int main(int argc, char *argv[]) {
     const bool cli = argc > 1 && QByteArray(argv[1]) != "open";
@@ -42,11 +43,13 @@ int main(int argc, char *argv[]) {
     Theme theme;
     Backend backend;
 
+    ShortcutKeys shortcutKeys;
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
+    engine.rootContext()->setContextProperty("shortcutKeys", &shortcutKeys);
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
