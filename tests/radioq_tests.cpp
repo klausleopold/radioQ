@@ -493,6 +493,49 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!help->property("visible").toBool());
 
+        auto *preferences = window->findChild<QObject *>("preferences");
+        QVERIFY(preferences);
+        QTest::keyClick(window, Qt::Key_Comma, Qt::ControlModifier);
+        QTRY_VERIFY(preferences->property("opened").toBool());
+        auto *dark = item(window->contentItem(), "theme_dark");
+        auto *light = item(window->contentItem(), "theme_light");
+        QVERIFY(dark && light);
+        QVERIFY(dark->height() <= 30);
+        dark->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_COMPARE(theme.mode(), QString("dark"));
+        QTest::keyClick(window, Qt::Key_Backtab);
+        // Keyboard navigation must move among the theme buttons.
+        QTRY_VERIFY(light->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(theme.mode(), QString("light"));
+        auto *up = item(window->contentItem(), "shortcut_moveUp");
+        auto *down = item(window->contentItem(), "shortcut_moveDown");
+        auto *last = item(window->contentItem(), "shortcut_select");
+        QVERIFY(up && down && last);
+        QVERIFY(up->height() <= 28);
+        const auto original = up->property("text").toString();
+        up->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        up->setProperty("text", down->property("text"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(up->property("text").toString(), original);
+        up->setProperty("text", "F8");
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(up->property("text").toString(), QString("F8"));
+        up->setProperty("text", original);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(up->property("text").toString(), original);
+        last->forceActiveFocus();
+        QTRY_VERIFY(last->hasActiveFocus());
+        auto *scroll = item(window->contentItem(), "shortcutScroll");
+        QVERIFY(scroll);
+        auto *viewport = scroll->property("contentItem").value<QQuickItem *>();
+        QVERIFY(viewport);
+        QTRY_VERIFY(viewport->property("contentY").toReal() > 0);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!preferences->property("visible").toBool());
+
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }
