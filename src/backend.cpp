@@ -9,7 +9,8 @@
 #include <algorithm>
 #include <QLocale>
 
-Backend::Backend(QObject *parent, bool persistent) : QObject(parent) {
+Backend::Backend(QObject *parent, bool persistent, QNetworkAccessManager *manager)
+    : QObject(parent), network(manager ? manager : new QNetworkAccessManager(this)) {
     if (persistent) {
         settings = std::make_unique<QSettings>("radioQ", "radioQ");
         QSettings legacy("omRadio", "omRadio");
@@ -52,7 +53,7 @@ void Backend::loadRegions(const QString &country) {
     QUrl url("https://de1.api.radio-browser.info/json/states");
     QUrlQuery q; q.addQueryItem("hidebroken", "true"); url.setQuery(q);
     QNetworkRequest req(url); req.setTransferTimeout(15000); req.setRawHeader("User-Agent","radioQ/0.1");
-    auto *reply = network.get(req);
+    auto *reply = network->get(req);
     connect(reply, &QNetworkReply::finished, this, [this, reply, request, country] {
         if (request == regionGeneration) {
             loadingRegions = false;
@@ -94,7 +95,7 @@ void Backend::browse(int mode, const QString &query, const QString &country, con
         if (!genre.isEmpty()) { q.addQueryItem("tag",genre); q.addQueryItem("tagExact","true"); }
         q.addQueryItem("hidebroken","true"); q.addQueryItem("order","votes"); q.addQueryItem("reverse","true"); q.addQueryItem("limit","100"); url.setQuery(q);
         QNetworkRequest req(url); req.setRawHeader("User-Agent","radioQ/0.1"); req.setTransferTimeout(15000);
-        auto *reply=network.get(req);
+        auto *reply=network->get(req);
         searchReplies.insert(reply);
         connect(reply,&QNetworkReply::finished,this,[this,reply,request,remaining,successes]{
             searchReplies.remove(reply);
@@ -208,18 +209,74 @@ void Backend::setCover(const QVariantMap &station, const QString &url) {
     }
     save(); emit changed();
 }
+static bool webUrl(const QUrl &url) {
+    return url.isValid() && (url.scheme() == "http" || url.scheme() == "https") && !url.host().isEmpty();
+}
+
+bool Backend::isWebUrl(const QString &url) const {
+    return webUrl(QUrl(url, QUrl::StrictMode));
+}
+
+static QList<QUrl> websiteImages(const QString &html, const QUrl &base) {
+    static const QRegularExpression tags("<(link|meta|img)\\b[^>]*>", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression attrs("([a-zA-Z0-9:_-]+)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>\"']+))",
+                                          QRegularExpression::CaseInsensitiveOption);
+    QList<QUrl> logos, icons, previews;
+    auto it = tags.globalMatch(html);
+    while (it.hasNext()) {
+        const auto tag = it.next();
+        const auto kind = tag.captured(1).toLower();
+        QMap<QString,QString> a;
+        auto pairs = attrs.globalMatch(tag.captured());
+        while (pairs.hasNext()) {
+            const auto m = pairs.next();
+            a[m.captured(1).toLower()] = !m.captured(2).isNull() ? m.captured(2) :
+                !m.captured(3).isNull() ? m.captured(3) : m.captured(4);
+        }
+        auto append = [&](QList<QUrl> &list, QString image) {
+            if (image.trimmed().isEmpty()) return false;
+            auto url = base.resolved(QUrl(image.trimmed().replace("&amp;", "&")));
+            if (!webUrl(url)) return false;
+            if (!list.contains(url)) list.append(url);
+            return true;
+        };
+        if (kind == "img") {
+            const auto hints = a.value("id") + " " + a.value("class") + " " + a.value("alt") +
+                " " + a.value("src") + " " + a.value("data-src");
+            if (hints.contains("logo", Qt::CaseInsensitive)) {
+                if (!append(logos, a.value("data-src"))) append(logos, a.value("src"));
+            }
+        } else if (kind == "link" && a.value("rel").contains("icon", Qt::CaseInsensitive)) {
+            append(icons, a.value("href"));
+        } else if (kind == "meta") {
+            const auto prop = a.value("property").toLower();
+            if (prop == "og:logo") append(logos, a.value("content"));
+            else if (prop == "og:image" || prop == "og:image:secure_url" ||
+                     prop == "twitter:image" || a.value("name").toLower() == "twitter:image")
+                append(previews, a.value("content"));
+        }
+    }
+    // Explicit logos are stronger matches than icons or social preview images.
+    if (logos.isEmpty() && icons.isEmpty() && previews.isEmpty())
+        icons.append(base.resolved(QUrl("/favicon.ico")));
+    return logos + icons + previews;
+}
+
 void Backend::findCovers(const QVariantMap &station, const QString &keywords) {
     const QString term = keywords.trimmed().isEmpty() ? station.value("name").toString().section('|',0,0).trimmed() : keywords.trimmed();
     const int request = ++coverGeneration;
     candidates.clear(); emit coversChanged();
     auto add = [this,request](const QUrl &image) {
-        if (request != coverGeneration || !QStringList{"http","https"}.contains(image.scheme()) || image.host().isEmpty()) return;
+        if (request != coverGeneration || !webUrl(image)) return;
         const QString value = image.toString();
         if (!candidates.contains(value)) { candidates.append(value); emit coversChanged(); }
     };
-    add(QUrl(station.value("favicon").toString()));
-    // Search a public image catalogue as well as the radio station directory.
-    if (!term.isEmpty()) {
+    // Keep the directory and Wikimedia as alternatives, but start them only
+    // after the official station website has been checked.
+    auto alternatives = [this,request,add,station,term,keywords] {
+        if (request != coverGeneration) return;
+        add(QUrl(station.value("favicon").toString()));
+        if (term.isEmpty()) return;
         QUrl commons("https://commons.wikimedia.org/w/api.php");
         QUrlQuery q;
         for (const auto &pair : QList<QPair<QString,QString>>{
@@ -229,8 +286,8 @@ void Backend::findCovers(const QVariantMap &station, const QString &keywords) {
             q.addQueryItem(pair.first,pair.second);
         commons.setQuery(q);
         QNetworkRequest req(commons);
-        req.setRawHeader("User-Agent","radioQ/0.1"); req.setTransferTimeout(15000);
-        auto *images = network.get(req);
+        req.setRawHeader("User-Agent","radioQ/1.0"); req.setTransferTimeout(15000);
+        auto *images = network->get(req);
         connect(images,&QNetworkReply::finished,this,[images,add] {
             if (images->error()==QNetworkReply::NoError) {
                 auto pages=QJsonDocument::fromJson(images->readAll()).object().value("query").toObject().value("pages").toObject();
@@ -241,50 +298,30 @@ void Backend::findCovers(const QVariantMap &station, const QString &keywords) {
             }
             images->deleteLater();
         });
-    }
-    const QUrl homepage(station.value("homepage").toString());
-    if (QStringList{"http","https"}.contains(homepage.scheme()) && !homepage.host().isEmpty()) {
-        QNetworkRequest page(homepage); page.setTransferTimeout(10000);
-        page.setRawHeader("User-Agent","radioQ/0.1");
-        auto *site = network.get(page);
-        connect(site,&QNetworkReply::finished,this,[site,add] {
-            if (site->error() == QNetworkReply::NoError) {
-                const QString html = QString::fromUtf8(site->read(1024*1024));
-                const QRegularExpression tags("<(?:link|meta|img)\\b[^>]*>", QRegularExpression::CaseInsensitiveOption);
-                static const QRegularExpression attrs("([a-zA-Z:_-]+)\\s*=\\s*([\"'])(.*?)\\2", QRegularExpression::CaseInsensitiveOption);
-                auto it = tags.globalMatch(html);
-                while(it.hasNext()) {
-                    const auto tag = it.next().captured();
-
-                    QMap<QString,QString> a;
-                    auto pairs = attrs.globalMatch(tag);
-                    while(pairs.hasNext()) { auto m=pairs.next(); a[m.captured(1).toLower()]=m.captured(3); }
-                    const auto rel=a.value("rel").toLower(), prop=a.value("property").toLower();
-                    QString image;
-                    if(rel.contains("icon")) image=a.value("href");
-                    else if(prop=="og:image" || a.value("name")=="twitter:image") image=a.value("content");
-                    else if((a.value("class")+" "+a.value("alt")+" "+a.value("src")).contains("logo",Qt::CaseInsensitive)) image=a.value("src");
-                    if(!image.isEmpty()) add(site->url().resolved(QUrl(image.replace("&amp;","&"))));
-                }
-                add(site->url().resolved(QUrl("/favicon.ico")));
+        QUrl directory("https://de1.api.radio-browser.info/json/stations/search");
+        QUrlQuery query; query.addQueryItem("name",term);
+        query.addQueryItem("limit","50"); directory.setQuery(query);
+        QNetworkRequest search(directory); search.setRawHeader("User-Agent","radioQ/1.0"); search.setTransferTimeout(15000);
+        auto *reply = network->get(search);
+        connect(reply,&QNetworkReply::finished,this,[reply,add] {
+            if (reply->error()==QNetworkReply::NoError) {
+                for (const auto &entry : QJsonDocument::fromJson(reply->readAll()).array())
+                    add(QUrl(entry.toObject().value("favicon").toString()));
             }
-            site->deleteLater();
+            reply->deleteLater();
         });
-    }
-    QUrl url("https://de1.api.radio-browser.info/json/stations/search");
-    QUrlQuery query; query.addQueryItem("name",term);
-    query.addQueryItem("limit","50"); url.setQuery(query);
-    QNetworkRequest req(url); req.setRawHeader("User-Agent","radioQ/0.1"); req.setTransferTimeout(15000);
-    auto *reply = network.get(req);
-    connect(reply,&QNetworkReply::finished,this,[this,reply,request] {
-        if (request == coverGeneration) {
-            for (const auto &entry : QJsonDocument::fromJson(reply->readAll()).array()) {
-                auto image = entry.toObject().value("favicon").toString();
-                QUrl u(image);
-                if (QStringList{"http","https"}.contains(u.scheme()) && !candidates.contains(image)) candidates.append(image);
-            }
-            emit coversChanged();
+    };
+    const QUrl homepage(station.value("homepage").toString());
+    if (!webUrl(homepage)) { alternatives(); return; }
+    QNetworkRequest page(homepage); page.setTransferTimeout(10000);
+    page.setRawHeader("User-Agent","radioQ/1.0");
+    auto *site = network->get(page);
+    connect(site,&QNetworkReply::finished,this,[this,site,request,add,alternatives] {
+        if (request == coverGeneration && site->error() == QNetworkReply::NoError) {
+            const QString html = QString::fromUtf8(site->read(1024*1024));
+            for (const auto &image : websiteImages(html, site->url())) add(image);
         }
-        reply->deleteLater();
+        site->deleteLater();
+        alternatives();
     });
 }
