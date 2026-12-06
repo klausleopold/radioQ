@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Update station information on deliberate selection instead of mouse hover.
+- Navigate directly between cover search and logo selection with Tab and Shift+Tab.
 - Open website and stream links from the station information sidebar.
 - Search the station website for logos before displaying alternative image sources.
 

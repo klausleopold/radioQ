@@ -1,4 +1,7 @@
 #include <QDir>
+#include <QBuffer>
+#include <QImage>
+#include <QQmlNetworkAccessManagerFactory>
 #include <QDesktopServices>
 #include <QTimer>
 #include <cstring>
@@ -202,6 +205,7 @@ private:
 class CoverNetwork : public QNetworkAccessManager {
 public:
     QList<QUrl> requests;
+    bool multipleLogos = false;
 protected:
     QNetworkReply *createRequest(Operation, const QNetworkRequest &request, QIODevice *) override {
         const auto url = request.url();
@@ -218,8 +222,25 @@ protected:
             body = R"JSON({"query":{"pages":{"1":{"imageinfo":[{"thumburl":"https://images.example/commons.png"}]}}}})JSON";
         } else if (url.host() == "de1.api.radio-browser.info") {
             body = R"JSON([{"favicon":"https://images.example/directory.png"}])JSON";
+            if (multipleLogos)
+                body = R"JSON([{"favicon":"https://images.example/one.png"},{"favicon":"https://images.example/two.png"},{"favicon":"https://images.example/three.png"},{"favicon":"https://images.example/four.png"},{"favicon":"https://images.example/five.png"}])JSON";
+        } else if (url.host() == "images.example") {
+            QImage image(16, 16, QImage::Format_RGB32);
+            image.fill(Qt::red);
+            QBuffer buffer(&body);
+            buffer.open(QIODevice::WriteOnly);
+            image.save(&buffer, "PNG");
         } else ok = false;
         return new CoverReply(request, body, ok, delay, this);
+    }
+};
+
+class CoverNetworkFactory : public QQmlNetworkAccessManagerFactory {
+public:
+    QNetworkAccessManager *create(QObject *parent) override {
+        auto *manager = new CoverNetwork;
+        manager->setParent(parent);
+        return manager;
     }
 };
 
@@ -537,10 +558,14 @@ private slots:
         Translator translator(dir.path() + "/language");
         QCoreApplication::installTranslator(&translator);
         Theme theme(dir.path());
-        Backend backend(nullptr, false);
+        CoverNetwork coverNetwork;
+        coverNetwork.multipleLogos = true;
+        Backend backend(nullptr, false, &coverNetwork);
+        CoverNetworkFactory coverFactory;
 
         ShortcutKeys shortcutKeys;
         QQmlApplicationEngine engine;
+        engine.setNetworkAccessManagerFactory(&coverFactory);
         QStringList warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
             for (const auto &error : errors)
@@ -632,11 +657,62 @@ private slots:
         QTRY_VERIFY(stream->mapToScene(QPointF(0,stream->height())).y()
                     <= sidebar->mapToScene(QPointF(0,sidebar->height())).y());
         window->resize(normalSize);
+        // Hovering over another station must leave the displayed details alone.
+        QTRY_VERIFY(stations->width() > 100);
+        const auto secondPosition = stations->mapToScene(QPointF(160, 69)).toPoint();
+        QTest::mouseMove(window, secondPosition);
+        QTest::qWait(100);
+        QCOMPARE(sidebar->property("entry").toMap().value("name").toString(), QString("Second station"));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, secondPosition);
+        QTRY_COMPARE(sidebar->property("entry").toMap().value("name").toString(), QString("Test station"));
+        QTest::mouseMove(window, stations->mapToScene(QPointF(160,20)).toPoint());
+        QTest::qWait(100);
+        QCOMPARE(sidebar->property("entry").toMap().value("name").toString(), QString("Test station"));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, stations->mapToScene(QPointF(160,20)).toPoint());
+        QTRY_COMPARE(sidebar->property("entry").toMap().value("name").toString(), QString("Second station"));
         sidebar->setProperty("entry", QVariantMap{{"homepage", "file:///etc/passwd"}, {"url_resolved", "not a URL"}});
         QTRY_VERIFY(!item(sidebar, "infoLink_website")->isVisible());
         QTRY_VERIFY(!item(sidebar, "infoLink_stream")->isVisible());
         QTest::keyClick(window, Qt::Key_I, Qt::ControlModifier);
         QTRY_VERIFY(!sidebar->isVisible());
+
+        // The cover picker must be usable without a mouse.
+        QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier);
+        auto *coverDialog = window->findChild<QObject *>("coverDialog");
+        QVERIFY(coverDialog);
+        QTRY_VERIFY(coverDialog->property("opened").toBool());
+        auto *keywords = item(window->contentItem(), "coverKeywords");
+        auto *covers = item(window->contentItem(), "coverList");
+        QVERIFY(keywords && covers);
+        QTRY_VERIFY(keywords->hasActiveFocus());
+        QTRY_COMPARE(backend.covers().size(), 6);
+        QTest::keyClick(window, Qt::Key_Tab);
+        QTRY_VERIFY(covers->hasActiveFocus());
+        QCOMPARE(covers->property("currentIndex").toInt(), 0);
+        QTest::keyClick(window, Qt::Key_Right);
+        QTRY_COMPARE(covers->property("currentIndex").toInt(), 1);
+        QTest::keyClick(window, Qt::Key_Down);
+        QTRY_COMPARE(covers->property("currentIndex").toInt(), 5);
+        QTest::keyClick(window, Qt::Key_Up);
+        QTRY_COMPARE(covers->property("currentIndex").toInt(), 1);
+        QTest::keyClick(window, Qt::Key_Return);
+        const auto coverStation = backend.stations().first().toMap();
+        QTRY_COMPARE(backend.cover(coverStation), backend.covers().at(1).toString());
+        QVERIFY(backend.current().isEmpty());
+        QTest::keyClick(window, Qt::Key_Tab, Qt::ShiftModifier);
+        QTRY_VERIFY(keywords->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_X);
+        QCOMPARE(keywords->property("text").toString(), QString("x"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(covers->hasActiveFocus());
+        QTRY_COMPARE(backend.covers().size(), 6);
+        QTest::keyClick(window, Qt::Key_Tab);
+        QTRY_VERIFY(!covers->hasActiveFocus() && !keywords->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!coverDialog->property("visible").toBool());
+        backend.setCover(coverStation, {});
+        stations->forceActiveFocus();
 
         // Use the deterministic local station list to exercise Discover's shortcut.
         const auto selected = backend.stations().first().toMap();

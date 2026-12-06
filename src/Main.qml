@@ -69,8 +69,8 @@ ApplicationWindow {
     Shortcut { sequence: keys.play; enabled: !infoPanel.activeFocus && !browsingFilters && !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !coverDialog.opened; onActivated: backend.toggle() }
     Shortcut { enabled: !preferences.opened && !coverDialog.opened; sequence: keys.add; onActivated: add.open() }
     Shortcut { enabled: !preferences.opened && !coverDialog.opened; sequence: keys.help; onActivated: help.open() }
-    Shortcut { sequence: keys.down; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus && !browsingFilters; onActivated: { keyboardNavigation = true; list.forceActiveFocus(); list.incrementCurrentIndex() } }
-    Shortcut { sequence: keys.up; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus && !browsingFilters; onActivated: { keyboardNavigation = true; list.forceActiveFocus(); list.decrementCurrentIndex() } }
+    Shortcut { sequence: keys.down; enabled: !coverDialog.opened && !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus && !browsingFilters; onActivated: { keyboardNavigation = true; list.forceActiveFocus(); list.incrementCurrentIndex(); updateSelectedInfo() } }
+    Shortcut { sequence: keys.up; enabled: !coverDialog.opened && !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus && !browsingFilters; onActivated: { keyboardNavigation = true; list.forceActiveFocus(); list.decrementCurrentIndex(); updateSelectedInfo() } }
     Shortcut { sequence: keys.select; enabled: list.activeFocus && !preferences.opened && !coverDialog.opened; onActivated: backend.play(list.currentIndex) }
     Shortcut { sequence: keys.favorite; enabled: !browsingFilters && !preferences.opened && !add.opened && !help.opened && !coverDialog.opened; onActivated: { if (win.mode === 1) { if (list.currentIndex >= 0 && list.currentIndex < backend.stations.length) backend.toggleStationFavorite(backend.stations[list.currentIndex]) } else backend.toggleFavorite() } }
     Shortcut { sequence: keys.settings; enabled: !preferences.opened; onActivated: preferences.open() }
@@ -84,6 +84,10 @@ ApplicationWindow {
     function showInfo(entry) {
         infoPanel.entry = entry
         infoPanel.visible = true
+    }
+    function updateSelectedInfo() {
+        if (infoPanel.visible && list.currentIndex >= 0 && list.currentIndex < backend.stations.length)
+            infoPanel.entry = backend.stations[list.currentIndex]
     }
     function toggleInfo() {
         if (infoPanel.visible) infoPanel.visible = false
@@ -391,7 +395,6 @@ ApplicationWindow {
                     }
                     ListView {
                         id: list; objectName: "stations"
-                        onCurrentIndexChanged: if (infoPanel.visible && currentIndex >= 0 && currentIndex < backend.stations.length) infoPanel.entry = backend.stations[currentIndex]
                         Layout.fillWidth: true; Layout.fillHeight: true; clip: true; focus: true
                         model: backend.stations
                         delegate: Rectangle {
@@ -400,10 +403,7 @@ ApplicationWindow {
                             required property int index
                             width: list.width; height: 46
                             readonly property bool live: backend.playing && modelData.url_resolved === win.station.url_resolved
-                            HoverHandler {
-                                id: rowHover
-                                onHoveredChanged: if (hovered && !win.keyboardNavigation && infoPanel.visible) infoPanel.entry = stationRow.modelData
-                            }
+                            HoverHandler { id: rowHover }
                             color: ListView.isCurrentItem ? Qt.alpha(theme.accent,.10) : "transparent"; radius: Math.min(4,theme.radius)
                             border.width: ListView.isCurrentItem ? 1 : 0; border.color: theme.accent
                             RowLayout {
@@ -420,7 +420,8 @@ ApplicationWindow {
                                 anchors.fill: parent
                                 preventStealing: win.mode === 0
                                 property real startY
-                                onPressed: mouse => { win.keyboardNavigation = false; startY = mouse.y; list.currentIndex = index; list.forceActiveFocus(); if (infoPanel.visible) infoPanel.entry = modelData }
+                                onPressed: mouse => { win.keyboardNavigation = false; startY = mouse.y; list.currentIndex = index; list.forceActiveFocus() }
+                                onClicked: if (infoPanel.visible) infoPanel.entry = modelData
                                 onReleased: mouse => {
                                     const delta = mouse.y-startY
                                     if (win.mode === 0 && Math.abs(delta)>20)
@@ -434,7 +435,7 @@ ApplicationWindow {
                                 visible: stationRow.live || (!win.keyboardNavigation && (rowHover.hovered || hovered)) || (list.activeFocus && list.currentIndex === index) || activeFocus
                                 hint: qsTr("Play station"); keyHint: keys.select; Accessible.name: hint
                                 contentItem: Label { text: "▶"; color: stationRow.live ? theme.accent : win.muted; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                                onClicked: { win.keyboardNavigation = false; list.currentIndex = index; list.forceActiveFocus(); backend.play(index) }
+                                onClicked: { win.keyboardNavigation = false; list.currentIndex = index; list.forceActiveFocus(); updateSelectedInfo(); backend.play(index) }
                             }
                             QuietButton {
                                 anchors.right: parent.right; anchors.rightMargin: 5; anchors.verticalCenter: parent.verticalCenter
@@ -546,6 +547,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+I"; enabled: usableKeys && (infoPanel.visible || list.count > 0); onActivated: win.toggleInfo() }
     Dialog {
         id: coverDialog
+        objectName: "coverDialog"
         property var entry: ({})
         title: qsTr("Edit cover")
         anchors.centerIn: parent
@@ -561,11 +563,46 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 TextField {
                     id: coverKeywords
+                    objectName: "coverKeywords"
+                    KeyNavigation.tab: coverList
                     Layout.fillWidth: true
                     placeholderText: qsTr("Search images by keywords")
                     onAccepted: { backend.findCovers(coverDialog.entry,text); coverList.forceActiveFocus() }
                 }
-                QuietButton { text: "⌕"; hint: qsTr("Search images by keywords"); keyHint: keys.coverRefresh; Accessible.name: hint; onClicked: { backend.findCovers(coverDialog.entry,coverKeywords.text); coverList.forceActiveFocus() } }
+                QuietButton { focusPolicy: Qt.ClickFocus; text: "⌕"; hint: qsTr("Search images by keywords"); keyHint: keys.coverRefresh; Accessible.name: hint; onClicked: { backend.findCovers(coverDialog.entry,coverKeywords.text); coverList.forceActiveFocus() } }
+            }
+            Label { text: qsTr("Choose a station logo"); font.bold: true }
+            GridView {
+                id: coverList
+                objectName: "coverList"
+                activeFocusOnTab: true
+                KeyNavigation.backtab: coverKeywords
+                Layout.preferredWidth: 420; Layout.preferredHeight: 240
+                cellWidth: 104; cellHeight: 104
+                clip: true; model: backend.covers
+                function applyCurrent() {
+                    if (currentIndex < 0 || currentIndex >= count) return
+                    backend.setCover(coverDialog.entry, backend.covers[currentIndex])
+                    coverUrl.text = backend.covers[currentIndex]
+                }
+                Keys.onReturnPressed: applyCurrent()
+                Keys.onEnterPressed: applyCurrent()
+                Rectangle {
+                    anchors.fill: parent
+                    color: "transparent"
+                    border.color: theme.accent
+                    border.width: coverList.activeFocus ? 1 : 0
+                    z: 2
+                }
+                delegate: ItemDelegate {
+                    required property var modelData
+                    required property int index
+                    width: 100; height: 100
+                    focusPolicy: Qt.NoFocus
+                    highlighted: GridView.isCurrentItem
+                    contentItem: Image { source: modelData; fillMode: Image.PreserveAspectFit; asynchronous: true }
+                    onClicked: { coverList.currentIndex = index; coverList.forceActiveFocus(); coverList.applyCurrent() }
+                }
             }
             RowLayout {
                 TextField { id: coverUrl; visible: custom.checked; Layout.preferredWidth: 260; placeholderText: qsTr("Image URL or local path"); onAccepted: backend.setCover(coverDialog.entry,text) }
@@ -574,21 +611,6 @@ ApplicationWindow {
                 QuietButton { text: "↶"; hint: qsTr("Restore default"); keyHint: keys.coverReset; Accessible.name: hint; onClicked: { backend.setCover(coverDialog.entry,""); coverUrl.text = backend.cover(coverDialog.entry) } }
             }
             CheckBox { id: custom; text: qsTr("Custom image") }
-            Label { text: qsTr("Choose a station logo"); font.bold: true }
-            GridView {
-                id: coverList
-                Layout.preferredWidth: 420; Layout.preferredHeight: 240
-                cellWidth: 104; cellHeight: 104
-                clip: true; model: backend.covers
-                Keys.onReturnPressed: if(currentIndex >= 0) backend.setCover(coverDialog.entry,backend.covers[currentIndex])
-                delegate: ItemDelegate {
-                    required property var modelData
-                    width: 100; height: 100
-                    highlighted: GridView.isCurrentItem
-                    contentItem: Image { source: modelData; fillMode: Image.PreserveAspectFit; asynchronous: true }
-                    onClicked: { backend.setCover(coverDialog.entry,modelData); coverUrl.text = modelData }
-                }
-            }
         }
     }
     Dialog {
