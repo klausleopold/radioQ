@@ -27,13 +27,14 @@ On Arch Linux or Omarchy, install the build dependencies:
 sudo pacman -S --needed base-devel cmake dbus qt6-base qt6-declarative qt6-multimedia qt6-multimedia-ffmpeg qt6-svg noto-fonts
 git clone https://github.com/klausleopold/radioQ.git
 cd radioQ
+git checkout v1.0.0
 bin/test
 cmake --install build --prefix "$HOME/.local"
 ```
 
 Run `radioq open` or select radioQ in your application launcher. Ensure `~/.local/bin` is in your PATH.
 
-Linux is the supported platform. The C++17/Qt Quick code is designed to be portable; other distributions need equivalent Qt 6 development and multimedia packages. Other operating systems are not currently tested.
+Linux is the supported platform. The C++17/Qt Quick code is designed to be portable; other distributions need equivalent Qt 6 development and multimedia packages. Other operating systems are not currently tested. Omarchy has been tested directly; KDE Plasma and GNOME integration is based on Qt and MPRIS standards and has not yet been verified on those desktops.
 
 ## Keyboard controls
 
@@ -49,6 +50,8 @@ Linux is the supported platform. The C++17/Qt Quick code is designed to be porta
 | Ctrl+, | Settings |
 | F1 | Help |
 | Ctrl+Q | Quit |
+
+In Settings, click a shortcut and press the new combination. Conflicting assignments are rejected with a warning; Escape cancels recording.
 
 Click a station to select it without interrupting playback. The accent-colored play symbol marks the playing station.
 
