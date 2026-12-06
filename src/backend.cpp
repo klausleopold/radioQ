@@ -120,6 +120,7 @@ void Backend::browse(int mode, const QString &query, const QString &country, con
     }
 }
 void Backend::start(const QVariantMap &station) {
+    livePaused = false;
     if(!player) {
         output=std::make_unique<QAudioOutput>(); player=std::make_unique<QMediaPlayer>();
         output->setVolume(level); player->setAudioOutput(output.get());
@@ -130,8 +131,39 @@ void Backend::start(const QVariantMap &station) {
     active=station; recent.removeAll(station); recent.prepend(station); while(recent.size()>50) recent.removeLast(); save();
     message.clear(); player->setSource(QUrl(station.value("url_resolved").toString())); player->play(); emit changed();
 }
-void Backend::play(int index) { if(index>=0 && index<shown.size()) start(shown.at(index).toMap()); }
-void Backend::toggle() { if(player) { if(playing()) player->stop(); else {message.clear();player->play();} } else if(!shown.isEmpty()) play(0); }
+void Backend::play(int index) {
+    if (index < 0 || index >= shown.size()) return;
+    playbackQueue = shown;
+    playbackIndex = index;
+    start(playbackQueue.at(index).toMap());
+}
+void Backend::resume() {
+    if (playing()) return;
+    if (!player) { if (!shown.isEmpty()) play(0); return; }
+    livePaused = false;
+    message.clear();
+    player->play();
+    emit changed();
+}
+void Backend::pause() {
+    if (!playing()) return;
+    // For live radio, resume at the live edge rather than buffering a pause.
+    livePaused = true;
+    player->stop();
+    emit changed();
+}
+void Backend::stop() {
+    livePaused = false;
+    if (player) player->stop();
+    emit changed();
+}
+void Backend::toggle() { if (playing()) stop(); else resume(); }
+void Backend::next() {
+    if (canNext()) start(playbackQueue.at(++playbackIndex).toMap());
+}
+void Backend::previous() {
+    if (canPrevious()) start(playbackQueue.at(--playbackIndex).toMap());
+}
 bool Backend::isFavorite(const QVariantMap &station) const {
     return std::any_of(favorites.begin(), favorites.end(), [&](const QVariant &v) {
         return v.toMap().value("url_resolved").toString() == station.value("url_resolved").toString();

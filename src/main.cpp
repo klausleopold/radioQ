@@ -11,6 +11,7 @@
 #include <QUrl>
 
 #include "backend.h"
+#include "mpris.h"
 #include "cli.h"
 #include "theme.h"
 #include "translator.h"
@@ -49,6 +50,16 @@ int main(int argc, char *argv[]) {
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
+
+    Mpris mpris(backend);
+    QObject::connect(&mpris, &Mpris::quitRequested, &app, &QCoreApplication::quit);
+    QObject::connect(&mpris, &Mpris::raiseRequested, &engine, [&engine] {
+        if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
+            window->show();
+            window->raise();
+            window->requestActivate();
+        }
+    });
 
     // `omarchy agent look app` runs the app offscreen with these set, to see
     // the window without a display: size it to OMARCHY_LOOK_SIZE when given,
