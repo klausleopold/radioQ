@@ -24,7 +24,7 @@ int main(int argc, char *argv[]) {
     app.setOrganizationName("radioQ");
     app.setOrganizationDomain("radioq.local");
     app.setApplicationName("radioq");
-    app.setApplicationVersion("1.0.0");
+    app.setApplicationVersion("1.1.0");
     if (cli) return runCli(app.arguments());
 
     // Matches the window to radioq.desktop, so the compositor (Wayland app_id)

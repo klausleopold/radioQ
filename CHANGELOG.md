@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - Update station information on deliberate selection instead of mouse hover.
 - Navigate directly between cover search and logo selection with Tab and Shift+Tab.

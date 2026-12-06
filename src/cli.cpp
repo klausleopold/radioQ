@@ -14,7 +14,7 @@ int runCli(const QStringList &args) {
                "Lists are JSON; play streams audio in the foreground until Ctrl+C.\n";
         return 0;
     }
-    if (cmd == "--version") { out << "radioQ 1.0.0\n"; return 0; }
+    if (cmd == "--version") { out << "radioQ 1.1.0\n"; return 0; }
     Backend backend;
     if (cmd == "favorites" || cmd == "recent") {
         backend.browse(cmd == "favorites" ? 0 : 2, {}, {});
