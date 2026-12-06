@@ -2,7 +2,7 @@
 
 <img src="share/radioq.svg" width="72" alt="radioQ logo">
 
-A minimal, keyboard-friendly internet radio player for Linux, built with Qt 6 and designed for Omarchy.
+A minimal, keyboard-friendly internet radio player for Linux, built with Qt 6.
 
 [![Test](https://github.com/klausleopold/radioQ/actions/workflows/test.yml/badge.svg)](https://github.com/klausleopold/radioQ/actions/workflows/test.yml) [![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
