@@ -24,8 +24,6 @@
   "Appearance": "Udseende",
   "Light": "Lys",
   "Dark": "Mørk",
-  "Follow system": "Følg systemet",
-  "Omarchy / system theme": "Omarchy / systemtema",
   "Next station": "Næste station",
   "Previous station": "Forrige station",
   "Move favorite up": "Move favorite up",
@@ -63,5 +61,11 @@
   "Rock": "Rock",
   "Search regions": "Søg regioner",
   "Soul & Funk": "Soul og funk",
-  "World Music": "Verdensmusik"
+  "World Music": "Verdensmusik",
+  "System theme": "Systemtema",
+  "System language": "Systemsprog",
+  "Search shortcuts": "Søg genveje",
+  "OK": "OK",
+  "Cancel": "Annuller",
+  "No matching shortcuts": "Ingen matchende genveje"
 }

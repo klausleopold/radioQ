@@ -10,6 +10,8 @@
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QPalette>
+#include <QScopeGuard>
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -208,13 +210,27 @@ private slots:
         QCOMPARE(theme.mode(), QString("system"));
     }
 
-    void themeFallsBack() {
+    void themeFallsBackToSystemPalette() {
         QTemporaryDir dir;
         Theme theme(dir.path());
-        QCOMPARE(theme.accent(), QColor("#FFD60A"));
-        QCOMPARE(theme.accentForeground(), QColor("black"));
-        QVERIFY(!theme.light());
-        QCOMPARE(theme.radius(), 0);
+        QCOMPARE(theme.mode(), QString("system"));
+        const auto original = qGuiApp->palette();
+        const auto restore = qScopeGuard([&] { qGuiApp->setPalette(original); });
+        QPalette palette = original;
+        QColor background = theme.light() ? QColor("#fafafa") : QColor("#202020");
+        palette.setColor(QPalette::Window, background);
+        palette.setColor(QPalette::WindowText, theme.light() ? Qt::black : Qt::white);
+        palette.setColor(QPalette::Accent, QColor("#123456"));
+        QSignalSpy changes(&theme, &Theme::changed);
+        qGuiApp->setPalette(palette);
+        QTRY_VERIFY(changes.count() > 0);
+        QCOMPARE(theme.background(), background);
+        QCOMPARE(theme.accent(), QColor("#123456"));
+        theme.setMode("dark");
+        QCOMPARE(theme.background(), QColor("#191c23"));
+        theme.setMode("omarchy"); // Existing saved choice migrates to system.
+        QCOMPARE(theme.mode(), QString("system"));
+        QCOMPARE(theme.accent(), QColor("#123456"));
     }
 
     void themeReadsThePalette() {
@@ -234,6 +250,10 @@ private slots:
         QCOMPARE(theme.foreground(), QColor("#202020"));
         QCOMPARE(theme.colors().value("red").value<QColor>(), QColor("#aa0000"));
         QVERIFY(theme.light());
+        theme.setMode("dark");
+        QCOMPARE(theme.background(), QColor("#191c23"));
+        theme.setMode("system");
+        QCOMPARE(theme.accent(), QColor("#112233"));
     }
 
     void themeAsksHyprlandAgainOnlyWhenItReloads() {
@@ -307,6 +327,20 @@ private slots:
         QVERIFY(QDir(dir.path()).mkpath("omarchy"));
         QVERIFY(write(dir.path() + "/omarchy/language", "da\n"));
         QTRY_COMPARE(translator.translate("Main", "Save"), QString("Gem"));
+    }
+
+    void translatorLanguageModes() {
+        QTemporaryDir dir;
+        QVERIFY(write(dir.filePath("language"), "de\n"));
+        Translator translator(dir.filePath("language"));
+        QCOMPARE(translator.translate("Main", "Settings"), QString("Einstellungen"));
+        translator.setMode("en");
+        QCOMPARE(translator.translate("Main", "Settings"), QString("Settings"));
+        translator.setMode("de");
+        QCOMPARE(translator.translate("Main", "Settings"), QString("Einstellungen"));
+        QVERIFY(write(dir.filePath("language"), "en\n"));
+        translator.setMode("system");
+        QCOMPARE(translator.translate("Main", "Settings"), QString("Settings"));
     }
 
     void translatorPicksPluralForms() {
@@ -409,6 +443,7 @@ private slots:
             for (const auto &error : errors)
                 warnings << error.toString();
         });
+        connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
@@ -514,6 +549,43 @@ private slots:
         auto *last = item(window->contentItem(), "shortcut_select");
         QVERIFY(up && down && last);
         QVERIFY(up->height() <= 28);
+        auto *filter = item(window->contentItem(), "shortcutSearch");
+        auto *german = item(window->contentItem(), "language_de");
+        QVERIFY(filter && german);
+        QVERIFY(filter->height() <= 28);
+        QVERIFY(german->height() <= 30);
+        filter->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_M);
+        QTRY_COMPARE(filter->property("text").toString(), QString("m"));
+        filter->setProperty("text", "move favorite");
+        QTRY_VERIFY(up->isVisible() && down->isVisible());
+        QVERIFY(!last->isVisible());
+        filter->setProperty("text", "Return");
+        QTRY_VERIFY(last->isVisible());
+        QVERIFY(!up->isVisible());
+        filter->setProperty("text", "no_matching_shortcut");
+        QTRY_VERIFY(item(window->contentItem(), "noShortcutResults")->isVisible());
+        filter->setProperty("text", "");
+        german->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(translator.mode(), QString("de"));
+        QTRY_COMPARE(item(window->contentItem(), "shortcutSearch")->property("placeholderText").toString(), QString("Tastenkürzel suchen"));
+        filter = item(window->contentItem(), "shortcutSearch");
+        filter->setProperty("text", "Favorit nach oben");
+        QTRY_VERIFY(item(window->contentItem(), "shortcut_moveUp")->isVisible());
+        QVERIFY(!item(window->contentItem(), "shortcut_select")->isVisible());
+        filter->setProperty("text", "");
+        auto *english = item(window->contentItem(), "language_en");
+        english->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(translator.mode(), QString("en"));
+        QTRY_COMPARE(item(window->contentItem(), "shortcutSearch")->property("placeholderText").toString(), QString("Search shortcuts"));
+        // Retranslation can recreate delegates: reacquire them.
+        up = item(window->contentItem(), "shortcut_moveUp");
+        down = item(window->contentItem(), "shortcut_moveDown");
+        last = item(window->contentItem(), "shortcut_select");
+        QVERIFY(up && down && last);
+
         const auto original = up->property("text").toString();
         up->forceActiveFocus();
         QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);

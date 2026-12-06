@@ -9,8 +9,8 @@
 #include <QTimer>
 #include <QVariantMap>
 
-// Follows the Omarchy theme live: its whole palette, whether it is light or
-// dark, and Hyprland's window rounding as radius.
+// Follows the native desktop palette and color scheme, including Omarchy's
+// live palette and Hyprland's window rounding where available.
 class Theme : public QObject {
     Q_OBJECT
     Q_PROPERTY(QColor accent READ accent NOTIFY changed)
@@ -47,6 +47,9 @@ public:
 signals:
     void changed();
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
     QColor color(const QString &key) const;
     void reload();
@@ -55,7 +58,7 @@ private:
     QString m_directory;
     QHash<QString, QColor> m_colors;
     bool m_light = false;
-    QString m_mode = "omarchy";
+    QString m_mode = "system";
     bool m_persistent = false;
     QFileSystemWatcher m_watcher;
     QTimer m_debounce;

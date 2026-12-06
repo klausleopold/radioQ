@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Unified system theme, live English/German/system language selection, and shortcut filtering.
+
 - Compact settings with direct theme choices and keyboard-friendly shortcut fields.
 - Standard MPRIS 2 desktop media controls, station navigation, volume and now-playing metadata.
 
