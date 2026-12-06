@@ -574,11 +574,24 @@ ApplicationWindow {
                 Keys.onReturnPressed: preferences.close()
             }
         }
+        property string shortcutError: ""
+        function assignShortcut(entry, sequence) {
+            const conflict = shortcutRepeater.model.find(other => other.key !== entry.key &&
+                shortcutKeys.conflicts(sequence, keys[other.key]))
+            const action = conflict ? conflict.label : shortcutKeys.conflicts(sequence, "Ctrl+I") ? qsTr("Station information") : ""
+            if (action) {
+                shortcutError = qsTr("%1 is already assigned to %2.").arg(sequence).arg(action)
+                return
+            }
+            shortcutError = ""
+            keys[entry.key] = sequence
+        }
         function matchesShortcut(entry) {
             const query = shortcutSearch.text.trim().toLowerCase()
             return !query || entry.label.toLowerCase().includes(query) || keys[entry.key].toLowerCase().includes(query)
         }
         onOpened: {
+            shortcutError = ""
             shortcutSearch.clear()
             shortcutScroll.contentItem.contentY = 0
             themeOptions.itemAt(Math.max(0, ["light","dark","system"].indexOf(theme.mode))).forceActiveFocus()
@@ -624,6 +637,15 @@ ApplicationWindow {
                 Accessible.name: placeholderText
                 onTextChanged: shortcutScroll.contentItem.contentY = 0
             }
+            Caption {
+                objectName: "shortcutError"
+                Layout.fillWidth: true
+                visible: preferences.shortcutError.length > 0
+                text: preferences.shortcutError
+                color: theme.foreground
+                wrapMode: Text.Wrap
+                Accessible.role: Accessible.AlertMessage
+            }
             ScrollView {
                 id: shortcutScroll
                 objectName: "shortcutScroll"
@@ -650,25 +672,65 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             spacing: 8
                             Label { text: modelData.label; Layout.fillWidth: true; elide: Text.ElideRight }
-                            SettingsField {
+                            Button {
                                 id: keyField
+                                property bool recording: false
+                                Connections { target: preferences; function onClosed() { keyField.recording = false } }
                                 objectName: "shortcut_" + modelData.key
                                 Layout.preferredWidth: 114
-                                horizontalAlignment: Text.AlignHCenter
-                                Accessible.name: modelData.label
-                                text: keys[modelData.key]
-                                onActiveFocusChanged: if (activeFocus) {
+                                Layout.preferredHeight: 24
+                                topInset: 0; bottomInset: 0; leftInset: 0; rightInset: 0
+                                padding: 2
+                                font.pixelSize: 12
+                                Accessible.name: modelData.label + ": " + text
+                                text: recording ? qsTr("Press keys…") : keys[modelData.key]
+                                background: Rectangle {
+                                    radius: Math.min(3, theme.radius)
+                                    color: Qt.alpha(theme.foreground, keyField.activeFocus ? .07 : .035)
+                                    border.width: 1
+                                    border.color: keyField.activeFocus || keyField.recording ? theme.accent : win.line
+                                }
+                                contentItem: Label {
+                                    text: keyField.text; font: keyField.font; color: theme.foreground
+                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                    elide: Text.ElideRight
+                                }
+                                function beginRecording() {
+                                    preferences.shortcutError = ""
+                                    forceActiveFocus()
+                                    recording = true
+                                }
+                                onClicked: beginRecording()
+                                Keys.onShortcutOverride: event => { if (recording) event.accepted = true }
+                                Keys.onPressed: event => {
+                                    if (!recording) {
+                                        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                            event.accepted = true
+                                            beginRecording()
+                                        }
+                                        return
+                                    }
+                                    event.accepted = true
+                                    if (event.isAutoRepeat) return
+                                    if (event.key === Qt.Key_Escape && event.modifiers === Qt.NoModifier) {
+                                        recording = false
+                                        return
+                                    }
+                                    const sequence = shortcutKeys.record(event.key, event.modifiers)
+                                    if (!sequence) return
+                                    recording = false
+                                    preferences.assignShortcut(modelData, sequence)
+                                }
+                                onActiveFocusChanged: {
+                                    if (!activeFocus) {
+                                        recording = false
+                                        return
+                                    }
                                     const view = shortcutScroll.contentItem
                                     const top = shortcutRow.mapToItem(shortcutRows,0,0).y
                                     if (top < view.contentY) view.contentY = top
                                     else if (top + shortcutRow.height > view.contentY + shortcutScroll.availableHeight)
                                         view.contentY = top + shortcutRow.height - shortcutScroll.availableHeight
-                                }
-                                onEditingFinished: {
-                                    let value = text.trim()
-                                    if (value.length && !["search","play","add","favorite","help","settings","quit","down","up","select","moveUp","moveDown","favoritesTab","discoverTab","recentTab","coverEdit","coverRefresh","coverReset"].some(k => k !== modelData.key && keys[k].toLowerCase() === value.toLowerCase()))
-                                        keys[modelData.key] = value
-                                    text = keys[modelData.key]
                                 }
                             }
                         }

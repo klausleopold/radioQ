@@ -67,5 +67,7 @@
   "Search shortcuts": "Tastenkürzel suchen",
   "OK": "OK",
   "Cancel": "Abbrechen",
-  "No matching shortcuts": "Keine passenden Tastenkürzel"
+  "No matching shortcuts": "Keine passenden Tastenkürzel",
+  "Press keys…": "Tasten drücken…",
+  "%1 is already assigned to %2.": "%1 ist bereits für „%2“ belegt."
 }

@@ -67,5 +67,7 @@
   "Search shortcuts": "Søg genveje",
   "OK": "OK",
   "Cancel": "Annuller",
-  "No matching shortcuts": "Ingen matchende genveje"
+  "No matching shortcuts": "Ingen matchende genveje",
+  "Press keys…": "Tryk på taster…",
+  "%1 is already assigned to %2.": "%1 er allerede tildelt %2."
 }

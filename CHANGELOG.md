@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Record shortcuts by pressing the desired key combination, with a conflict warning.
+
 - Unified system theme, live English/German/system language selection, and shortcut filtering.
 
 - Compact settings with direct theme choices and keyboard-friendly shortcut fields.

@@ -19,6 +19,7 @@
 #include "backend.h"
 #include "theme.h"
 #include "translator.h"
+#include "shortcutkeys.h"
 
 namespace {
 
@@ -437,6 +438,7 @@ private slots:
         Theme theme(dir.path());
         Backend backend(nullptr, false);
 
+        ShortcutKeys shortcutKeys;
         QQmlApplicationEngine engine;
         QStringList warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
@@ -447,6 +449,7 @@ private slots:
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("shortcutKeys", &shortcutKeys);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -587,17 +590,43 @@ private slots:
         QVERIFY(up && down && last);
 
         const auto original = up->property("text").toString();
-        up->forceActiveFocus();
-        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
-        up->setProperty("text", down->property("text"));
+        filter = item(window->contentItem(), "shortcutSearch");
+        filter->setProperty("text", "move favorite");
+        QTRY_VERIFY(up->isVisible());
+        auto *error = item(window->contentItem(), "shortcutError");
+        QVERIFY(error);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          up->mapToScene(QPointF(up->width()/2, up->height()/2)).toPoint());
+        QTRY_VERIFY(up->property("recording").toBool());
+        QTest::keyPress(window, Qt::Key_Control);
+        QVERIFY(up->property("recording").toBool());
+        QTest::keyRelease(window, Qt::Key_Control);
+        QTest::keyClick(window, Qt::Key_Down, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_VERIFY(error->isVisible());
+        QVERIFY(error->property("text").toString().contains("Move favorite down"));
+        QCOMPARE(up->property("text").toString(), original);
+        // Detect the fixed station information shortcut too.
         QTest::keyClick(window, Qt::Key_Return);
-        QTRY_COMPARE(up->property("text").toString(), original);
-        up->setProperty("text", "F8");
+        QTRY_VERIFY(up->property("recording").toBool());
+        QTest::keyClick(window, Qt::Key_I, Qt::ControlModifier);
+        QTRY_VERIFY(error->property("text").toString().contains("Station information"));
+        QCOMPARE(up->property("text").toString(), original);
         QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(up->property("recording").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!up->property("recording").toBool());
+        QVERIFY(preferences->property("opened").toBool());
+        QCOMPARE(up->property("text").toString(), original);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(up->property("recording").toBool());
+        QTest::keyClick(window, Qt::Key_F8);
         QTRY_COMPARE(up->property("text").toString(), QString("F8"));
-        up->setProperty("text", original);
+        QVERIFY(!error->isVisible());
         QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(up->property("recording").toBool());
+        QTest::keyClick(window, Qt::Key_Up, Qt::ControlModifier | Qt::ShiftModifier);
         QTRY_COMPARE(up->property("text").toString(), original);
+        filter->setProperty("text", "");
         last->forceActiveFocus();
         QTRY_VERIFY(last->hasActiveFocus());
         auto *scroll = item(window->contentItem(), "shortcutScroll");
@@ -605,6 +634,38 @@ private slots:
         auto *viewport = scroll->property("contentItem").value<QQuickItem *>();
         QVERIFY(viewport);
         QTRY_VERIFY(viewport->property("contentY").toReal() > 0);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!preferences->property("visible").toBool());
+
+        // Change a shortcut, then use it outside preferences and restore it.
+        QTest::keyClick(window, Qt::Key_Comma, Qt::ControlModifier);
+        QTRY_VERIFY(preferences->property("opened").toBool());
+        filter->setProperty("text", "Shortcuts");
+        auto *helpKey = item(window->contentItem(), "shortcut_help");
+        QVERIFY(helpKey && helpKey->isVisible());
+        const auto originalHelp = helpKey->property("text").toString();
+        helpKey->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(helpKey->property("recording").toBool());
+        QTest::keyClick(window, Qt::Key_Q, Qt::ControlModifier);
+        QTRY_VERIFY(error->property("text").toString().contains("Quit"));
+        QCOMPARE(helpKey->property("text").toString(), originalHelp);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTest::keyClick(window, Qt::Key_F9);
+        QTRY_COMPARE(helpKey->property("text").toString(), QString("F9"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!preferences->property("visible").toBool());
+        QTest::keyClick(window, Qt::Key_F9);
+        QTRY_VERIFY(help->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!help->property("visible").toBool());
+        QTest::keyClick(window, Qt::Key_Comma, Qt::ControlModifier);
+        QTRY_VERIFY(preferences->property("opened").toBool());
+        filter->setProperty("text", "Shortcuts");
+        helpKey->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Return);
+        QTest::keyClick(window, Qt::Key_F1);
+        QTRY_COMPARE(helpKey->property("text").toString(), originalHelp);
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!preferences->property("visible").toBool());
 
