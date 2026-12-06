@@ -73,7 +73,7 @@ ApplicationWindow {
     Shortcut { sequence: keys.up; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus && !browsingFilters; onActivated: { keyboardNavigation = true; list.forceActiveFocus(); list.decrementCurrentIndex() } }
     Shortcut { sequence: keys.select; enabled: list.activeFocus && !preferences.opened && !coverDialog.opened; onActivated: backend.play(list.currentIndex) }
     Shortcut { sequence: keys.favorite; enabled: !browsingFilters && !preferences.opened && !add.opened && !help.opened && !coverDialog.opened; onActivated: { if (win.mode === 1) { if (list.currentIndex >= 0 && list.currentIndex < backend.stations.length) backend.toggleStationFavorite(backend.stations[list.currentIndex]) } else backend.toggleFavorite() } }
-    Shortcut { sequence: keys.settings; onActivated: preferences.open() }
+    Shortcut { sequence: keys.settings; enabled: !preferences.opened; onActivated: preferences.open() }
     readonly property bool usableKeys: !search.activeFocus && !preferences.opened && !add.opened && !help.opened && !coverDialog.opened && !browsingFilters
     function moveStation(from,to) {
         if (mode !== 0 || from < 0 || to < 0 || to >= list.count) return
@@ -508,43 +508,138 @@ ApplicationWindow {
     }
     Dialog {
         id: preferences
-        title: qsTr("Settings")
+        objectName: "preferences"
         anchors.centerIn: parent
-        modal: true
-        focus: true
-        standardButtons: Dialog.Close
-        onOpened: themeChoice.forceActiveFocus()
-        ScrollView { implicitWidth: 350; implicitHeight: Math.min(440,win.height-100); ColumnLayout { width: 330
-            Label { text: qsTr("Appearance") }
-            ComboBox {
-                id: themeChoice
-                Layout.preferredWidth: 240
-                textRole: "label"; valueRole: "value"
-                model: [{label:qsTr("Light"),value:"light"},{label:qsTr("Dark"),value:"dark"},{label:qsTr("Follow system"),value:"system"},{label:qsTr("Omarchy / system theme"),value:"omarchy"}]
-                currentIndex: ["light","dark","system","omarchy"].indexOf(theme.mode)
-                onActivated: theme.mode = currentValue
+        width: Math.min(422, win.width - 24)
+        height: Math.min(650, win.height - 24)
+        padding: 12
+        modal: true; focus: true
+        closePolicy: Popup.CloseOnEscape
+        background: Rectangle {
+            color: theme.background
+            radius: Math.min(6, theme.radius)
+            border.color: win.line
+        }
+        header: RowLayout {
+            spacing: 8
+            Label {
+                Layout.fillWidth: true; Layout.leftMargin: 12
+                text: qsTr("Settings"); font.bold: true
             }
-            Label { text: qsTr("Shortcuts"); font.bold: true }
-            Repeater {
-                model: [{label:qsTr("Move favorite up"),key:"moveUp"},{label:qsTr("Move favorite down"),key:"moveDown"},{label:qsTr("Favorites"),key:"favoritesTab"},{label:qsTr("Discover"),key:"discoverTab"},{label:qsTr("Recently played"),key:"recentTab"},{label:qsTr("Edit cover"),key:"coverEdit"},{label:qsTr("Refresh cover"),key:"coverRefresh"},{label:qsTr("Restore default"),key:"coverReset"},{label:qsTr("Search stations"),key:"search"},{label:qsTr("Play or stop"),key:"play"},{label:qsTr("Add station"),key:"add"},{label:qsTr("Toggle favorite"),key:"favorite"},{label:qsTr("Shortcuts"),key:"help"},{label:qsTr("Settings"),key:"settings"},{label:qsTr("Quit"),key:"quit"},{label:qsTr("Next station"),key:"down"},{label:qsTr("Previous station"),key:"up"},{label:qsTr("Choose a station"),key:"select"}]
-                delegate: RowLayout {
-                    required property var modelData
-                    Label { text: modelData.label; Layout.fillWidth: true }
-                    TextField {
-                        implicitHeight: 30
-                        Layout.preferredWidth: 120
-                        text: keys[modelData.key]
-                        onEditingFinished: {
-                            let value = text.trim()
-                            if (value.length && !["search","play","add","favorite","help","settings","quit","down","up","select","moveUp","moveDown","favoritesTab","discoverTab","recentTab","coverEdit","coverRefresh","coverReset"].some(k => k !== modelData.key && keys[k].toLowerCase() === value.toLowerCase()))
-                                keys[modelData.key] = value
-                            text = keys[modelData.key]
+            QuietButton {
+                Layout.rightMargin: 8; Layout.topMargin: 4
+                text: "×"; hint: qsTr("Close"); Accessible.name: hint
+                onClicked: preferences.close()
+                Keys.onReturnPressed: preferences.close()
+            }
+        }
+        onOpened: {
+            shortcutScroll.contentItem.contentY = 0
+            themeOptions.itemAt(Math.max(0, ["light","dark","system","omarchy"].indexOf(theme.mode))).forceActiveFocus()
+        }
+        ColumnLayout {
+            anchors.fill: parent; spacing: 8
+            Caption { text: qsTr("Appearance"); font.bold: true }
+            GridLayout {
+                columns: 2
+                Layout.fillWidth: true
+                columnSpacing: 4; rowSpacing: 4
+                Repeater {
+                    id: themeOptions
+                    model: [{label:qsTr("Light"),value:"light"},{label:qsTr("Dark"),value:"dark"},{label:qsTr("Follow system"),value:"system"},{label:qsTr("Omarchy / system theme"),value:"omarchy"}]
+                    delegate: QuietButton {
+                        id: themeOption
+                        required property var modelData
+                        objectName: "theme_" + modelData.value
+                        Layout.fillWidth: true; Layout.preferredWidth: 1
+                        Layout.preferredHeight: 28
+                        topInset: 0; bottomInset: 0; leftInset: 0; rightInset: 0
+                        topPadding: 2; bottomPadding: 2; leftPadding: 5; rightPadding: 5
+                        text: modelData.label
+                        readonly property bool selected: theme.mode === modelData.value
+                        font.bold: selected
+                        Accessible.checkable: true
+                        Accessible.checked: selected
+                        Accessible.name: text
+                        background: Rectangle {
+                            radius: Math.min(3, theme.radius)
+                            color: themeOption.selected ? Qt.alpha(theme.accent,.18) : themeOption.hovered ? Qt.alpha(theme.foreground,.08) : "transparent"
+                            border.width: 1
+                            border.color: themeOption.visualFocus || themeOption.selected ? theme.accent : win.line
+                        }
+                        contentItem: Label {
+                            text: themeOption.text
+                            font: themeOption.font
+                            color: theme.foreground
+                            elide: Text.ElideRight
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        onClicked: theme.mode = modelData.value
+                        Keys.onReturnPressed: theme.mode = modelData.value
+                    }
+                }
+            }
+            Rule { Layout.fillWidth: true }
+            Caption { text: qsTr("Shortcuts"); font.bold: true }
+            ScrollView {
+                id: shortcutScroll
+                objectName: "shortcutScroll"
+                Layout.fillWidth: true; Layout.fillHeight: true
+                clip: true
+                contentWidth: availableWidth
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ColumnLayout {
+                    id: shortcutRows
+                    width: shortcutScroll.availableWidth - 8
+                    spacing: 1
+                    Repeater {
+                        model: [{label:qsTr("Move favorite up"),key:"moveUp"},{label:qsTr("Move favorite down"),key:"moveDown"},{label:qsTr("Favorites"),key:"favoritesTab"},{label:qsTr("Discover"),key:"discoverTab"},{label:qsTr("Recently played"),key:"recentTab"},{label:qsTr("Edit cover"),key:"coverEdit"},{label:qsTr("Refresh cover"),key:"coverRefresh"},{label:qsTr("Restore default"),key:"coverReset"},{label:qsTr("Search stations"),key:"search"},{label:qsTr("Play or stop"),key:"play"},{label:qsTr("Add station"),key:"add"},{label:qsTr("Toggle favorite"),key:"favorite"},{label:qsTr("Shortcuts"),key:"help"},{label:qsTr("Settings"),key:"settings"},{label:qsTr("Quit"),key:"quit"},{label:qsTr("Next station"),key:"down"},{label:qsTr("Previous station"),key:"up"},{label:qsTr("Choose a station"),key:"select"}]
+                        delegate: RowLayout {
+                            id: shortcutRow
+                            required property var modelData
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Label { text: modelData.label; Layout.fillWidth: true; elide: Text.ElideRight }
+                            TextField {
+                                id: keyField
+                                objectName: "shortcut_" + modelData.key
+                                Layout.preferredWidth: 114
+                                Layout.preferredHeight: 24
+                                topInset: 0; bottomInset: 0; leftInset: 0; rightInset: 0
+                                topPadding: 2; bottomPadding: 2; leftPadding: 5; rightPadding: 5
+                                font.pixelSize: 12
+                                color: theme.foreground
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                Accessible.name: modelData.label
+                                text: keys[modelData.key]
+                                selectByMouse: true
+                                background: Rectangle {
+                                    radius: Math.min(3, theme.radius)
+                                    color: Qt.alpha(theme.foreground, keyField.activeFocus ? .07 : .035)
+                                    border.width: 1
+                                    border.color: keyField.activeFocus ? theme.accent : win.line
+                                }
+                                onActiveFocusChanged: if (activeFocus) {
+                                    const view = shortcutScroll.contentItem
+                                    const top = shortcutRow.mapToItem(shortcutRows,0,0).y
+                                    if (top < view.contentY) view.contentY = top
+                                    else if (top + shortcutRow.height > view.contentY + shortcutScroll.availableHeight)
+                                        view.contentY = top + shortcutRow.height - shortcutScroll.availableHeight
+                                }
+                                onEditingFinished: {
+                                    let value = text.trim()
+                                    if (value.length && !["search","play","add","favorite","help","settings","quit","down","up","select","moveUp","moveDown","favoritesTab","discoverTab","recentTab","coverEdit","coverRefresh","coverReset"].some(k => k !== modelData.key && keys[k].toLowerCase() === value.toLowerCase()))
+                                        keys[modelData.key] = value
+                                    text = keys[modelData.key]
+                                }
+                            }
                         }
                     }
                 }
             }
         }
-    }
     }
     Dialog {
         id: add; title: qsTr("Add station"); anchors.centerIn: parent; modal: true; standardButtons: Dialog.Ok | Dialog.Cancel
