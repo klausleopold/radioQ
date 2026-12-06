@@ -36,5 +36,12 @@ set_tests_properties(radioq_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscre
 include(GNUInstallDirs)
 install(TARGETS radioq RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES share/radioq.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-install(FILES share/radioq.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+# Preserve desktop-managed icon symlinks, including Omarchy's themed icons.
+configure_file(cmake/InstallIcon.cmake.in InstallIcon.cmake @ONLY)
+install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/InstallIcon.cmake")
+add_test(NAME radioq_install_icon COMMAND "${CMAKE_COMMAND}"
+  "-DINSTALL_SCRIPT=${CMAKE_CURRENT_BINARY_DIR}/InstallIcon.cmake"
+  "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/icon-install-test"
+  "-DSOURCE_ICON=${CMAKE_CURRENT_SOURCE_DIR}/share/radioq.svg"
+  -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/TestInstallIcon.cmake")
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/radioq)
