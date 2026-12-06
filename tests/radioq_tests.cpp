@@ -1,4 +1,7 @@
 #include <QDir>
+#include <QDesktopServices>
+#include <QTimer>
+#include <cstring>
 #include <QStandardPaths>
 #include <QFile>
 #include <QJsonDocument>
@@ -165,10 +168,69 @@ QMap<QString, bool> translatables(const QString &folder, QStringList *problems) 
     return found;
 }
 
+// Controlled asynchronous replies let the test verify actual request ordering
+// without contacting station websites or public image services.
+class CoverReply : public QNetworkReply {
+public:
+    CoverReply(const QNetworkRequest &request, QByteArray body, bool ok, int delay, QObject *parent)
+        : QNetworkReply(parent), body(std::move(body)) {
+        setRequest(request);
+        setUrl(request.url());
+        open(QIODevice::ReadOnly);
+        QTimer::singleShot(delay, this, [this, ok] {
+            if (!ok) setError(ContentNotFoundError, "Not found");
+            setFinished(true);
+            emit readyRead();
+            emit finished();
+        });
+    }
+    void abort() override {}
+    qint64 bytesAvailable() const override { return body.size() - offset + QNetworkReply::bytesAvailable(); }
+protected:
+    qint64 readData(char *data, qint64 max) override {
+        const auto size = qMin(max, qint64(body.size() - offset));
+        if (!size) return -1;
+        std::memcpy(data, body.constData() + offset, size);
+        offset += size;
+        return size;
+    }
+private:
+    QByteArray body;
+    qint64 offset = 0;
+};
+
+class CoverNetwork : public QNetworkAccessManager {
+public:
+    QList<QUrl> requests;
+protected:
+    QNetworkReply *createRequest(Operation, const QNetworkRequest &request, QIODevice *) override {
+        const auto url = request.url();
+        requests << url;
+        QByteArray body;
+        bool ok = true;
+        int delay = 0;
+        if (url.host() == "station.example") {
+            delay = 50;
+            if (url.path() == "/missing") ok = false;
+            else if (url.path() == "/empty") body = "<html>No image</html>";
+            else body = R"HTML(<meta property="og:image" content="/social.jpg"><link rel="icon" href="/icon.png"><img class="station-logo" data-src="../media/logo.svg" src="/placeholder.png"><img src="/ordinary.jpg"><img id="logo" src="//station.example/second.svg">)HTML";
+        } else if (url.host() == "commons.wikimedia.org") {
+            body = R"JSON({"query":{"pages":{"1":{"imageinfo":[{"thumburl":"https://images.example/commons.png"}]}}}})JSON";
+        } else if (url.host() == "de1.api.radio-browser.info") {
+            body = R"JSON([{"favicon":"https://images.example/directory.png"}])JSON";
+        } else ok = false;
+        return new CoverReply(request, body, ok, delay, this);
+    }
+};
+
 } // namespace
 
 class radioQTests : public QObject {
     Q_OBJECT
+
+private:
+    QUrl lastOpenedUrl;
+    Q_INVOKABLE void captureUrl(const QUrl &url) { lastOpenedUrl = url; }
 
 private slots:
     void initTestCase() { QCoreApplication::setOrganizationName("radioQ-tests"); QCoreApplication::setOrganizationDomain("test.local"); QQuickStyle::setStyle("Material"); QStandardPaths::setTestModeEnabled(true); }
@@ -194,6 +256,45 @@ private slots:
         QCOMPARE(backend.cover(station), QString("https://example.org/logo.png"));
         backend.setCover(station,"");
         QVERIFY(backend.cover(station).isEmpty());
+    }
+
+    void websiteLogosComeFirst() {
+        CoverNetwork network;
+        Backend backend(nullptr, false, &network);
+        const QVariantMap station{{"name", "Example"}, {"homepage", "https://station.example/radio/index"},
+                                  {"favicon", "https://images.example/saved.png"}};
+        backend.findCovers(station);
+        // Until the site answers, no external catalogue request should run.
+        QCOMPARE(network.requests, QList<QUrl>{QUrl("https://station.example/radio/index")});
+        QTRY_VERIFY(backend.covers().contains("https://images.example/directory.png"));
+        QTRY_VERIFY(backend.covers().contains("https://images.example/commons.png"));
+        const auto covers = backend.covers();
+        QCOMPARE(covers.first().toString(), QString("https://station.example/media/logo.svg"));
+        QCOMPARE(covers.at(1).toString(), QString("https://station.example/second.svg"));
+        QVERIFY(covers.contains("https://station.example/social.jpg"));
+        QVERIFY(covers.contains("https://station.example/icon.png"));
+        QVERIFY(covers.contains("https://images.example/saved.png"));
+        QVERIFY(!covers.contains("https://station.example/ordinary.jpg"));
+
+        // Failed or empty websites must not prevent alternative image searches.
+        for (const QString page : {"missing", "empty", ""}) {
+            network.requests.clear();
+            auto other = station;
+            other["homepage"] = page.isEmpty() ? "" : "https://station.example/" + page;
+            backend.findCovers(other, "Custom search");
+            QTRY_VERIFY(backend.covers().contains("https://images.example/directory.png"));
+            QTRY_VERIFY(backend.covers().contains("https://images.example/commons.png"));
+            QCOMPARE(network.requests.size(), page.isEmpty() ? 2 : 3);
+        }
+
+        // An outdated homepage response cannot add images or start searches.
+        network.requests.clear();
+        backend.findCovers(station);
+        backend.findCovers({{"name", "Other"}});
+        QTRY_VERIFY(backend.covers().contains("https://images.example/directory.png"));
+        QTest::qWait(100);
+        QCOMPARE(network.requests.size(), 3);
+        QVERIFY(!backend.covers().contains("https://station.example/media/logo.svg"));
     }
 
     void themeModes() {
@@ -468,7 +569,8 @@ private slots:
         QVERIFY(backend.current().isEmpty());
         QCOMPARE(stations->property("currentIndex").toInt(), 0);
 
-        backend.addStation("Second station", "https://example.invalid/second");
+        backend.toggleStationFavorite({{"name", "Second station"}, {"url_resolved", "https://example.invalid/second?part=1&other=2"},
+                                       {"homepage", "https://example.invalid/website"}});
         QTRY_COMPARE(stations->property("count").toInt(), 2);
         stations->forceActiveFocus();
         stations->setProperty("currentIndex", 0);
@@ -495,6 +597,44 @@ private slots:
         QTest::keyClick(window, Qt::Key_I, Qt::ControlModifier);
         QTRY_VERIFY(sidebar->isVisible());
         QVERIFY(backend.current().isEmpty());
+        QDesktopServices::setUrlHandler("https", this, "captureUrl");
+        const auto unsetHandler = qScopeGuard([] { QDesktopServices::unsetUrlHandler("https"); });
+        auto *website = item(sidebar, "infoLink_website");
+        auto *stream = item(sidebar, "infoLink_stream");
+        QVERIFY(website && stream);
+        QTRY_VERIFY(website->isVisible() && stream->isVisible());
+        QTRY_VERIFY(sidebar->width() > 100 && sidebar->height() > 100);
+        QTRY_VERIFY(website->width() > 0 && website->height() > 0);
+        QSignalSpy websiteClicks(website, SIGNAL(clicked()));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          website->mapToScene(QPointF(website->width()/2, website->height()/2)).toPoint());
+        QCOMPARE(websiteClicks.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(lastOpenedUrl, QUrl("https://example.invalid/website"), 1000);
+        website->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Tab);
+        QTRY_VERIFY(stream->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(lastOpenedUrl, QUrl("https://example.invalid/second?part=1&other=2"));
+        lastOpenedUrl.clear();
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_COMPARE(lastOpenedUrl, QUrl("https://example.invalid/second?part=1&other=2"));
+        QVERIFY(backend.current().isEmpty()); // Opening links must not start playback.
+        const auto normalSize = window->size();
+        window->resize(520, 320);
+        QTRY_VERIFY(sidebar->width() <= 208);
+        website->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Tab);
+        QTRY_VERIFY(stream->hasActiveFocus());
+        lastOpenedUrl.clear();
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(lastOpenedUrl, QUrl("https://example.invalid/second?part=1&other=2"));
+        // Focused links remain in the visible sidebar even in a small window.
+        QTRY_VERIFY(stream->mapToScene(QPointF(0,stream->height())).y()
+                    <= sidebar->mapToScene(QPointF(0,sidebar->height())).y());
+        window->resize(normalSize);
+        sidebar->setProperty("entry", QVariantMap{{"homepage", "file:///etc/passwd"}, {"url_resolved", "not a URL"}});
+        QTRY_VERIFY(!item(sidebar, "infoLink_website")->isVisible());
+        QTRY_VERIFY(!item(sidebar, "infoLink_stream")->isVisible());
         QTest::keyClick(window, Qt::Key_I, Qt::ControlModifier);
         QTRY_VERIFY(!sidebar->isVisible());
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Open website and stream links from the station information sidebar.
+- Search the station website for logos before displaying alternative image sources.
+
 ## 1.0.0
 
 - Record shortcuts by pressing the desired key combination, with a conflict warning.

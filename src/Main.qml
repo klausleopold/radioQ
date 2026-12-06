@@ -66,7 +66,7 @@ ApplicationWindow {
     Component.onCompleted: refresh()
     Shortcut { enabled: !preferences.opened && !coverDialog.opened; sequence: keys.search; onActivated: search.forceActiveFocus() }
     Shortcut { enabled: !preferences.opened && !coverDialog.opened; sequence: keys.quit; onActivated: Qt.quit() }
-    Shortcut { sequence: keys.play; enabled: !browsingFilters && !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !coverDialog.opened; onActivated: backend.toggle() }
+    Shortcut { sequence: keys.play; enabled: !infoPanel.activeFocus && !browsingFilters && !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !coverDialog.opened; onActivated: backend.toggle() }
     Shortcut { enabled: !preferences.opened && !coverDialog.opened; sequence: keys.add; onActivated: add.open() }
     Shortcut { enabled: !preferences.opened && !coverDialog.opened; sequence: keys.help; onActivated: help.open() }
     Shortcut { sequence: keys.down; enabled: !search.activeFocus && !add.opened && !preferences.opened && !help.opened && !country.activeFocus && !browsingFilters; onActivated: { keyboardNavigation = true; list.forceActiveFocus(); list.incrementCurrentIndex() } }
@@ -448,18 +448,20 @@ ApplicationWindow {
                         Caption { anchors.centerIn: parent; width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; visible: list.count === 0; text: backend.status || (win.mode === 0 ? qsTr("Find stations in Discover and save them here.") : qsTr("No stations found")) }
                     }
                 }
-    Rectangle {
+    FocusScope {
         id: infoPanel
         property var entry: ({})
         objectName: "infoSidebar"
         visible: false
         Layout.preferredWidth: Math.min(280, win.width * 0.40)
         Layout.fillHeight: true
-        color: theme.background
+        Rectangle { anchors.fill: parent; color: theme.background }
         Rectangle { width: 1; height: parent.height; color: win.line }
         ScrollView {
+            id: infoScroll
             anchors.fill: parent; anchors.margins: 12; contentWidth: availableWidth; clip: true
             ColumnLayout {
+                id: infoContents
                 width: infoPanel.width - 24; spacing: 10
                 Logo { entry: infoPanel.entry; Layout.preferredWidth: 100; Layout.preferredHeight: 60 }
                 Label { text: infoPanel.entry.name || ""; font.bold: true; font.pixelSize: 18; Layout.fillWidth: true; wrapMode: Text.Wrap }
@@ -471,15 +473,57 @@ ApplicationWindow {
                         [qsTr("Genre"), infoPanel.entry.tags],
                         [qsTr("Quality"), infoPanel.entry.bitrate > 0 ? infoPanel.entry.bitrate + " kbps" : ""],
                         [qsTr("Codec"), infoPanel.entry.codec],
-                        [qsTr("Website"), infoPanel.entry.homepage],
-                        [qsTr("Stream URL"), infoPanel.entry.url_resolved]
+                        [qsTr("Website"), infoPanel.entry.homepage, "website"],
+                        [qsTr("Stream URL"), infoPanel.entry.url_resolved, "stream"]
                     ]
                     delegate: ColumnLayout {
+                        id: infoRow
                         required property var modelData
-                        visible: !!modelData[1]
+                        readonly property string value: String(modelData[1] || "")
+                        readonly property bool clickable: !!modelData[2] && backend.isWebUrl(value)
+                        visible: !!value
                         Layout.fillWidth: true
                         Caption { text: modelData[0] }
-                        Label { text: modelData[1] || ""; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; textFormat: Text.PlainText }
+                        Label {
+                            visible: !infoRow.clickable
+                            text: infoRow.value
+                            Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; textFormat: Text.PlainText
+                        }
+                        Button {
+                            id: infoLink
+                            objectName: "infoLink_" + (modelData[2] || "")
+                            visible: infoRow.clickable
+                            text: infoRow.value
+                            Layout.fillWidth: true
+                            flat: true
+                            padding: 1
+                            topInset: 0; bottomInset: 0; leftInset: 0; rightInset: 0
+                            Accessible.role: Accessible.Link
+                            Accessible.name: modelData[0] + ": " + text
+                            contentItem: Label {
+                                text: infoLink.text
+                                textFormat: Text.PlainText
+                                color: theme.accent
+                                font.underline: true
+                                wrapMode: Text.WrapAnywhere
+                            }
+                            background: Rectangle {
+                                color: infoLink.hovered ? Qt.alpha(theme.accent, .08) : "transparent"
+                                border.width: infoLink.activeFocus ? 1 : 0
+                                border.color: theme.accent
+                            }
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                            onClicked: Qt.openUrlExternally(text)
+                            Keys.onReturnPressed: clicked()
+                            onActiveFocusChanged: {
+                                if (!activeFocus) return
+                                const view = infoScroll.contentItem
+                                const top = infoRow.mapToItem(infoContents, 0, 0).y
+                                if (top < view.contentY) view.contentY = top
+                                else if (top + infoRow.height > view.contentY + infoScroll.availableHeight)
+                                    view.contentY = top + infoRow.height - infoScroll.availableHeight
+                            }
+                        }
                     }
                 }
             }

@@ -21,7 +21,7 @@ class Backend : public QObject {
     Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY changed)
     Q_PROPERTY(bool favorite READ favorite NOTIFY changed)
 public:
-    explicit Backend(QObject *parent = nullptr, bool persistent = true);
+    explicit Backend(QObject *parent = nullptr, bool persistent = true, QNetworkAccessManager *manager = nullptr);
     QVariantList stations() const { return shown; }
     QVariantMap current() const { return active; }
     bool playing() const;
@@ -52,6 +52,7 @@ public:
     Q_INVOKABLE void addStation(const QString &name, const QString &url);
     Q_INVOKABLE void moveFavorite(int from, int to);
     Q_INVOKABLE void setCover(const QVariantMap &station, const QString &url);
+    Q_INVOKABLE bool isWebUrl(const QString &url) const;
     Q_INVOKABLE void findCovers(const QVariantMap &station, const QString &keywords = {});
     Q_INVOKABLE QString cover(const QVariantMap &station) const;
     Q_PROPERTY(QVariantList covers READ covers NOTIFY coversChanged)
@@ -71,7 +72,7 @@ private:
     int regionGeneration = 0;
     bool loadingRegions = false;
     int coverGeneration = 0;
-    QNetworkAccessManager network;
+    QNetworkAccessManager *network;
     QSet<QNetworkReply *> searchReplies;
     std::unique_ptr<QSettings> settings;
     std::unique_ptr<QAudioOutput> output;
