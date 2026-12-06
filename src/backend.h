@@ -30,6 +30,15 @@ public:
     double volume() const { return level; }
     bool favorite() const;
     void setVolume(double value);
+    bool paused() const { return livePaused; }
+    bool canPlay() const { return !active.isEmpty() || !shown.isEmpty(); }
+    bool canNext() const { return playbackIndex >= 0 && playbackIndex + 1 < playbackQueue.size(); }
+    bool canPrevious() const { return playbackIndex > 0; }
+    void resume();
+    void pause();
+    void stop();
+    void next();
+    void previous();
     QVariantList countries() const;
     Q_INVOKABLE void browse(int mode, const QString &query, const QString &country, const QString &region = {}, const QString &genre = {});
     Q_INVOKABLE void loadRegions(const QString &country);
@@ -54,7 +63,9 @@ signals:
 private:
     void save();
     void start(const QVariantMap &station);
-    QVariantList favorites, recent, shown;
+    QVariantList favorites, recent, shown, playbackQueue;
+    int playbackIndex = -1;
+    bool livePaused = false;
     QVariantMap active, overrides;
     QVariantList candidates, regionList;
     int regionGeneration = 0;

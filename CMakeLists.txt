@@ -30,6 +30,14 @@ add_executable(radioq_tests tests/radioq_tests.cpp src/resources.qrc)
 target_link_libraries(radioq_tests PRIVATE radioq_core Qt6::Test)
 add_test(NAME radioq_tests COMMAND radioq_tests)
 set_tests_properties(radioq_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+# Test the public D-Bus protocol without exporting a player on the desktop bus.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  find_program(DBUS_RUN_SESSION dbus-run-session REQUIRED)
+  add_executable(radioq_mpris_tests tests/mpris_tests.cpp)
+  target_link_libraries(radioq_mpris_tests PRIVATE radioq_core Qt6::Test)
+  add_test(NAME radioq_mpris_tests COMMAND "${DBUS_RUN_SESSION}" -- $<TARGET_FILE:radioq_mpris_tests>)
+  set_tests_properties(radioq_mpris_tests PROPERTIES TIMEOUT 30)
+endif()
 
 # `cmake --install build --prefix ~/.local` puts the app in the launcher
 # before it is packaged; a package installs the same files under /usr.

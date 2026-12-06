@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Standard MPRIS 2 desktop media controls, station navigation, volume and now-playing metadata.
+
 ## 0.1.0
 
 - Internet radio playback, favorites and recently played stations.

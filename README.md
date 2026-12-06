@@ -15,6 +15,7 @@ A minimal, keyboard-friendly internet radio player for Linux, built with Qt 6 an
 - See station metadata, choose custom artwork and adjust volume.
 - Follow the system or Omarchy theme, or choose light or dark mode.
 - Navigate with configurable keyboard shortcuts.
+- Control playback from the desktop media widget or hardware media keys via MPRIS 2 (Omarchy, KDE Plasma, GNOME and other MPRIS clients).
 - Use the command-line player independently of the desktop application.
 
 ## Installation
@@ -22,7 +23,7 @@ A minimal, keyboard-friendly internet radio player for Linux, built with Qt 6 an
 On Arch Linux or Omarchy, install the build dependencies:
 
 ```sh
-sudo pacman -S --needed base-devel cmake qt6-base qt6-declarative qt6-multimedia qt6-multimedia-ffmpeg qt6-svg noto-fonts
+sudo pacman -S --needed base-devel cmake dbus qt6-base qt6-declarative qt6-multimedia qt6-multimedia-ffmpeg qt6-svg noto-fonts
 git clone https://github.com/klausleopold/radioQ.git
 cd radioQ
 bin/test
@@ -49,6 +50,20 @@ Linux is the supported platform. The C++17/Qt Quick code is designed to be porta
 | Ctrl+Q | Quit |
 
 Click a station to select it without interrupting playback. The accent-colored play symbol marks the playing station.
+
+## Desktop media controls
+
+radioQ publishes a standard MPRIS 2 player on the Linux session D-Bus. No desktop-specific extension is required; the desktop or media-key manager must support MPRIS. The player reports its station, track title (when supplied by the stream), artwork, playback state and volume.
+
+Play/Pause resumes live playback rather than replaying buffered radio. Next and Previous use the station list from which playback started, even if you browse somewhere else. Seeking is unavailable for live radio. If several media players are running, select radioQ in your desktop's media widget.
+
+With the optional `playerctl` utility:
+
+```sh
+playerctl --player=radioq play-pause
+playerctl --player=radioq next
+playerctl --player=radioq metadata
+```
 
 ## Command line
 
