@@ -9,23 +9,35 @@
 #include <QQuickWindow>
 #include <QTimer>
 #include <QUrl>
+#include <QLockFile>
+#include <QTextStream>
+#include "profile.h"
+#include "commands.h"
 
 #include "backend.h"
+#ifdef Q_OS_LINUX
 #include "mpris.h"
+#endif
 #include "cli.h"
 #include "theme.h"
 #include "translator.h"
 #include "shortcutkeys.h"
 
 int main(int argc, char *argv[]) {
-    const bool cli = argc > 1 && QByteArray(argv[1]) != "open";
+    QStringList args;
+    for (int i = 0; i < argc; ++i) args.append(QString::fromLocal8Bit(argv[i]));
+    QString error;
+    if (!configureProfile(args,error)) { QTextStream(stderr) << error << Qt::endl; return 2; }
+    const bool cli = args.size() > 1 && args.value(1) != "open";
     if (cli) qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
     app.setOrganizationName("radioQ");
     app.setOrganizationDomain("radioq.local");
     app.setApplicationName("radioq");
     app.setApplicationVersion("1.1.0");
-    if (cli) return runCli(app.arguments());
+    if (cli) return runCli(args);
+    QLockFile ownerLock(ownerLockPath());
+    if (!ownerLock.tryLock(0)) { QTextStream(stderr) << "radioQ profile already in use" << Qt::endl; return 4; }
 
     // Matches the window to radioq.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -42,6 +54,9 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Backend backend;
+    QObject::connect(&translator, &Translator::changed, &backend, &Backend::refreshCountries);
+    CommandServer commands(backend);
+    if (!commands.start()) { QTextStream(stderr) << "Cannot start local player control" << Qt::endl; return 4; }
 
     ShortcutKeys shortcutKeys;
     QQmlApplicationEngine engine;
@@ -54,15 +69,19 @@ int main(int argc, char *argv[]) {
     if (engine.rootObjects().isEmpty())
         return 1;
 
-    Mpris mpris(backend);
-    QObject::connect(&mpris, &Mpris::quitRequested, &app, &QCoreApplication::quit);
-    QObject::connect(&mpris, &Mpris::raiseRequested, &engine, [&engine] {
+#ifdef Q_OS_LINUX
+    std::unique_ptr<Mpris> mpris;
+    if (!isolatedProfile()) mpris = std::make_unique<Mpris>(backend);
+    if (mpris) QObject::connect(mpris.get(), &Mpris::quitRequested, &app, &QCoreApplication::quit);
+    if (mpris) QObject::connect(mpris.get(), &Mpris::raiseRequested, &engine, [&engine] {
         if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
             window->show();
             window->raise();
             window->requestActivate();
         }
     });
+
+#endif
 
     // `omarchy agent look app` runs the app offscreen with these set, to see
     // the window without a display: size it to OMARCHY_LOOK_SIZE when given,

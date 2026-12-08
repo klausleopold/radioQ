@@ -207,8 +207,10 @@ public:
     QList<QUrl> requests;
     bool multipleLogos = false;
 protected:
-    QNetworkReply *createRequest(Operation, const QNetworkRequest &request, QIODevice *) override {
+    QNetworkReply *createRequest(Operation operation, const QNetworkRequest &request, QIODevice *outgoing) override {
         const auto url = request.url();
+        if (url.scheme() == "data" || url.scheme() == "qrc")
+            return QNetworkAccessManager::createRequest(operation, request, outgoing);
         requests << url;
         QByteArray body;
         bool ok = true;
@@ -277,6 +279,45 @@ private slots:
         QCOMPARE(backend.cover(station), QString("https://example.org/logo.png"));
         backend.setCover(station,"");
         QVERIFY(backend.cover(station).isEmpty());
+    }
+
+    void editsCanBeUndone() {
+        Backend backend(nullptr, false);
+        QVERIFY(backend.addStation("A", "https://example.org/a"));
+        QVERIFY(!backend.addStation("Duplicate", "https://example.org/a"));
+        QVERIFY(backend.addStation("B", "https://example.org/b"));
+        const auto station = backend.stations().first().toMap();
+        QVERIFY(backend.setCover(station, "https://example.org/logo.png"));
+        backend.toggleStationFavorite(station);
+        QCOMPARE(backend.stations().size(), 1);
+        backend.undo();
+        QVERIFY(backend.isFavorite(station));
+        QCOMPARE(backend.cover(station), QString("https://example.org/logo.png"));
+        backend.undo();
+        QVERIFY(backend.cover(station).isEmpty());
+        backend.redo();
+        QCOMPARE(backend.cover(station), QString("https://example.org/logo.png"));
+        backend.redo();
+        QVERIFY(!backend.isFavorite(station));
+    }
+
+    void stableStationIdsAndImport() {
+        Backend backend(nullptr, false);
+        QVERIFY(backend.addStation("A", "https://example.org/a"));
+        auto station = backend.stations().first().toMap();
+        const auto id = backend.stationId(station);
+        QVERIFY(!id.isEmpty());
+        QVERIFY(backend.setCover(station,"https://example.org/logo.svg"));
+        QVERIFY(backend.editStation(station,"Renamed","https://example.org/new","https://example.org"));
+        station = backend.stations().first().toMap();
+        QCOMPARE(backend.stationId(station),id);
+        QCOMPARE(backend.cover(station),QString("https://example.org/logo.svg"));
+        QVERIFY(!backend.importFavorites({QVariantMap{{"name","B"},{"url_resolved","https://example.org/b"}}, QVariantMap{{"name","invalid"}}}));
+        QCOMPARE(backend.stations().size(),1);
+        QVERIFY(backend.importFavorites({QVariantMap{{"name","B"},{"url_resolved","https://example.org/b"}}}));
+        QCOMPARE(backend.stations().size(),2);
+        backend.undo();
+        QCOMPARE(backend.stations().size(),1);
     }
 
     void websiteLogosComeFirst() {
@@ -598,6 +639,20 @@ private slots:
                                        {"homepage", "https://example.invalid/website"}});
         QTRY_COMPARE(stations->property("count").toInt(), 2);
         stations->forceActiveFocus();
+        auto *search = item(window->contentItem(), "stationSearch");
+        QVERIFY(search);
+        QTest::keyClick(window, Qt::Key_F6);
+        QTRY_VERIFY(search->hasActiveFocus());
+        for (auto key : {Qt::Key_S, Qt::Key_E, Qt::Key_C, Qt::Key_O, Qt::Key_N, Qt::Key_D}) QTest::keyClick(window, key);
+        QTRY_COMPARE(stations->property("count").toInt(), 1);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(stations->hasActiveFocus());
+        QCOMPARE(search->property("text").toString(), QString());
+        QTRY_COMPARE(stations->property("count").toInt(), 2);
+        QTest::keyClick(window, Qt::Key_F6, Qt::ShiftModifier);
+        QTRY_VERIFY(item(window->contentItem(), "playButton")->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_F6);
+        QTRY_VERIFY(stations->hasActiveFocus());
         stations->setProperty("currentIndex", 0);
         auto *firstRow = stations->property("currentItem").value<QQuickItem *>();
         QVERIFY(firstRow);

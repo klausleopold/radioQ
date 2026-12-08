@@ -8,6 +8,10 @@
 #include <QMediaMetaData>
 #include <algorithm>
 #include <QLocale>
+#include <QGuiApplication>
+#include <QClipboard>
+#include <QUuid>
+#include <QFile>
 
 Backend::Backend(QObject *parent, bool persistent, QNetworkAccessManager *manager)
     : QObject(parent), network(manager ? manager : new QNetworkAccessManager(this)) {
@@ -21,22 +25,83 @@ Backend::Backend(QObject *parent, bool persistent, QNetworkAccessManager *manage
         recent = settings->value("recent").toList();
         level = settings->value("volume", .7).toDouble();
     }
+    connect(this, &Backend::changed, this, [this] { ++changeRevision; });
     browse(0, {}, {});
 }
 bool Backend::playing() const { return player && player->playbackState() == QMediaPlayer::PlayingState; }
+QString Backend::playbackStatus() const {
+    if (!playbackError.isEmpty()) return playbackError;
+    if (livePaused) return tr("Paused");
+    if (!player) return tr("Stopped");
+    if (player->mediaStatus() == QMediaPlayer::LoadingMedia || player->mediaStatus() == QMediaPlayer::BufferingMedia)
+        return tr("Connecting…");
+    if (playing()) return tr("Live");
+    return tr("Stopped");
+}
 QString Backend::title() const { return player ? player->metaData().stringValue(QMediaMetaData::Title) : QString(); }
 bool Backend::favorite() const { return !active.isEmpty() && isFavorite(active); }
-void Backend::save() {
-    if (settings) { settings->setValue("covers", overrides); settings->setValue("favorites", favorites); settings->setValue("recent", recent); settings->setValue("volume",level); }
+bool Backend::save() {
+    if (!settings) return true;
+    const QVariantMap values{{"covers",overrides},{"favorites",favorites},{"recent",recent},{"volume",level}};
+    for (auto it = values.cbegin(); it != values.cend(); ++it)
+        if (settings->value(it.key()) != it.value()) settings->setValue(it.key(),it.value());
+    settings->sync();
+    persistenceError = settings->status() == QSettings::NoError ? QString() : tr("Could not save changes");
+    return persistenceError.isEmpty();
+}
+void Backend::replaceShown(const QVariantList &entries) {
+    if (shown == entries) return;
+    emit stationsAboutToChange();
+    shown = entries;
+    emit stationsChanged();
+}
+void Backend::rememberEdit() {
+    undoStack.append({favorites, overrides});
+    if (undoStack.size() > 100) undoStack.removeFirst();
+    redoStack.clear();
+}
+void Backend::restoreEdit(const EditState &state) {
+    favorites = state.favorites;
+    overrides = state.covers;
+    save();
+    if (tab == 0) browse(tab, filter, nation);
+    else emit changed();
+}
+void Backend::undo() {
+    if (!canUndo()) return;
+    redoStack.append({favorites, overrides});
+    restoreEdit(undoStack.takeLast());
+}
+void Backend::redo() {
+    if (!canRedo()) return;
+    undoStack.append({favorites, overrides});
+    restoreEdit(redoStack.takeLast());
+}
+void Backend::copyStreamUrl(const QVariantMap &station) {
+    QGuiApplication::clipboard()->setText(station.value("url_resolved").toString());
+}
+void Backend::cancelSearch() {
+    ++generation;
+    for (auto *reply : searchReplies) {
+        reply->disconnect(this); reply->abort(); reply->deleteLater();
+    }
+    searchReplies.clear();
+    message.clear();
+    emit changed();
 }
 void Backend::setVolume(double value) { level = std::clamp(value,0.,1.); if(output) output->setVolume(level); save(); emit changed(); }
 QVariantList Backend::countries() const {
     QVariantList result;
+    QJsonObject names;
+    if (QLocale().language() == QLocale::German) {
+        QFile catalog(":/countries-de.json");
+        if (catalog.open(QIODevice::ReadOnly)) names = QJsonDocument::fromJson(catalog.readAll()).object();
+    }
     // ISO 3166-1 includes territories without a dedicated Qt locale.
     const auto codes = QStringLiteral("AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW").split(' ');
     for (const auto &code : codes) {
         auto territory = QLocale::codeToTerritory(code);
-        auto label = territory == QLocale::AnyTerritory ? code : QLocale::territoryToString(territory);
+        auto label = names.value(code).toString(territory == QLocale::AnyTerritory ? code : QLocale::territoryToString(territory));
         result.append(QVariantMap{{"code",code},{"label",label}});
     }
     std::sort(result.begin(),result.end(),[](const QVariant &a,const QVariant &b){
@@ -74,20 +139,22 @@ void Backend::browse(int mode, const QString &query, const QString &country, con
     tab=mode; filter=query; nation=country; const int request=++generation;
     for (auto *reply : searchReplies) { reply->disconnect(this); reply->abort(); reply->deleteLater(); }
     searchReplies.clear();
-    shown.clear(); message.clear();
+    message.clear();
     if(mode!=1) {
+        QVariantList results;
         for(const auto &v : mode==0 ? favorites : recent) {
             auto s=v.toMap();
             if(s.value("name").toString().contains(query,Qt::CaseInsensitive) &&
-               (country.isEmpty() || s.value("countrycode").toString()==country)) shown << v;
+               (country.isEmpty() || s.value("countrycode").toString()==country)) results << v;
         }
-        emit changed(); return;
+        replaceShown(results); emit changed(); return;
     }
     const auto countries = country.split(',', Qt::SkipEmptyParts);
     const auto scopes = countries.isEmpty() ? QStringList{QString()} : countries;
+    auto results = std::make_shared<QVariantList>();
     auto remaining = std::make_shared<int>(scopes.size());
     auto successes = std::make_shared<int>(0);
-    message=tr("Searching…"); emit changed();
+    message=tr("Searching…"); replaceShown({}); emit changed();
     for (const auto &scope : scopes) {
         QUrl url("https://de1.api.radio-browser.info/json/stations/search");
         QUrlQuery q; if (!query.isEmpty()) q.addQueryItem("name",query); if (!scope.isEmpty()) q.addQueryItem("countrycode",scope);
@@ -97,22 +164,23 @@ void Backend::browse(int mode, const QString &query, const QString &country, con
         QNetworkRequest req(url); req.setRawHeader("User-Agent","radioQ/0.1"); req.setTransferTimeout(15000);
         auto *reply=network->get(req);
         searchReplies.insert(reply);
-        connect(reply,&QNetworkReply::finished,this,[this,reply,request,remaining,successes]{
+        connect(reply,&QNetworkReply::finished,this,[this,reply,request,remaining,successes,results]{
             searchReplies.remove(reply);
             if(request==generation) {
                 if(reply->error()==QNetworkReply::NoError) {
                     ++*successes;
                     for(const auto &entry: QJsonDocument::fromJson(reply->readAll()).array()) {
                         auto s=entry.toObject().toVariantMap();
-                        if(!s.value("url_resolved").toString().isEmpty()) shown<<s;
+                        if(!s.value("url_resolved").toString().isEmpty()) *results<<s;
                     }
                 }
                 if (--*remaining == 0) {
                     message = *successes ? QString() : tr("Station directory unavailable");
-                    std::stable_sort(shown.begin(),shown.end(),[](const QVariant &a,const QVariant &b){
+                    std::stable_sort(results->begin(),results->end(),[](const QVariant &a,const QVariant &b){
                         return a.toMap().value("votes").toInt() > b.toMap().value("votes").toInt();
                     });
-                    while(shown.size()>100) shown.removeLast();
+                    while(results->size()>100) results->removeLast();
+                    replaceShown(*results);
                     emit changed();
                 }
             }
@@ -127,10 +195,11 @@ void Backend::start(const QVariantMap &station) {
         output->setVolume(level); player->setAudioOutput(output.get());
         connect(player.get(),&QMediaPlayer::playbackStateChanged,this,&Backend::changed);
         connect(player.get(),&QMediaPlayer::metaDataChanged,this,&Backend::changed);
-        connect(player.get(),&QMediaPlayer::errorOccurred,this,[this]{ message=player->errorString(); emit changed(); });
+        connect(player.get(),&QMediaPlayer::mediaStatusChanged,this,&Backend::changed);
+        connect(player.get(),&QMediaPlayer::errorOccurred,this,[this]{ playbackError=player->errorString(); emit changed(); });
     }
-    active=station; recent.removeAll(station); recent.prepend(station); while(recent.size()>50) recent.removeLast(); save();
-    message.clear(); player->setSource(QUrl(station.value("url_resolved").toString())); player->play(); emit changed();
+    active=station; recent.removeIf([&](const QVariant &v) { return stationId(v.toMap()) == stationId(station); }); recent.prepend(station); while(recent.size()>50) recent.removeLast(); save();
+    playbackError.clear(); player->setSource(QUrl(station.value("url_resolved").toString())); player->play(); emit changed();
 }
 void Backend::play(int index) {
     if (index < 0 || index >= shown.size()) return;
@@ -142,7 +211,7 @@ void Backend::resume() {
     if (playing()) return;
     if (!player) { if (!shown.isEmpty()) play(0); return; }
     livePaused = false;
-    message.clear();
+    playbackError.clear();
     player->play();
     emit changed();
 }
@@ -167,47 +236,123 @@ void Backend::previous() {
 }
 bool Backend::isFavorite(const QVariantMap &station) const {
     return std::any_of(favorites.begin(), favorites.end(), [&](const QVariant &v) {
-        return v.toMap().value("url_resolved").toString() == station.value("url_resolved").toString();
+        return stationId(v.toMap()) == stationId(station) || v.toMap().value("url_resolved").toString() == station.value("url_resolved").toString();
     });
 }
 void Backend::toggleStationFavorite(const QVariantMap &station) {
     if (station.value("url_resolved").toString().isEmpty()) return;
+    rememberEdit();
     if (isFavorite(station)) favorites.removeIf([&](const QVariant &v) {
-        return v.toMap().value("url_resolved").toString() == station.value("url_resolved").toString();
+        return stationId(v.toMap()) == stationId(station) || v.toMap().value("url_resolved").toString() == station.value("url_resolved").toString();
     });
     else favorites.prepend(station);
     save(); if(tab==0) browse(tab,filter,nation); else emit changed();
 }
 void Backend::toggleFavorite() { toggleStationFavorite(active); }
-void Backend::addStation(const QString &name,const QString &url) {
-    QUrl u(url); if(name.trimmed().isEmpty() || !u.isValid() || !QStringList{"http","https"}.contains(u.scheme()) || u.host().isEmpty()) return;
-    QVariantMap s{{"name",name.trimmed()},{"url_resolved",url},{"country",""},{"tags",""},{"favicon",""}};
-    if(!favorites.contains(s)) favorites.prepend(s);
-    save(); browse(0,{},{});
+bool Backend::addStation(const QString &name,const QString &url) {
+    QUrl u(url); if(name.trimmed().isEmpty() || !u.isValid() || !QStringList{"http","https"}.contains(u.scheme()) || u.host().isEmpty()) return false;
+    QVariantMap s{{"id",QUuid::createUuid().toString(QUuid::WithoutBraces)},{"name",name.trimmed()},{"url_resolved",url},{"country",""},{"tags",""},{"favicon",""}};
+    if (isFavorite(s)) return false;
+    rememberEdit(); favorites.prepend(s);
+    save(); if (tab == 0) browse(tab,filter,nation); else emit changed(); return true;
 }
 
 void Backend::moveFavorite(int from, int to) {
     if (tab != 0 || from < 0 || to < 0 || from >= shown.size() || to >= shown.size() || from == to) return;
     const int a = favorites.indexOf(shown[from]), b = favorites.indexOf(shown[to]);
     if (a < 0 || b < 0) return;
-    favorites.move(a,b); save(); browse(tab,filter,nation);
+    rememberEdit(); favorites.move(a,b); save(); browse(tab,filter,nation);
 }
-static QString stationKey(const QVariantMap &station) {
+QString Backend::stationId(const QVariantMap &station) const {
+    const auto local = station.value("id").toString();
+    if (!local.isEmpty()) return local;
+    const auto uuid = station.value("stationuuid").toString();
+    if (!uuid.isEmpty()) return uuid;
     return station.value("url_resolved").toString();
 }
-QString Backend::cover(const QVariantMap &station) const {
-    return overrides.value(stationKey(station),station.value("favicon")).toString();
-}
-void Backend::setCover(const QVariantMap &station, const QString &url) {
-    const auto key = stationKey(station);
-    if (key.isEmpty()) return;
-    if (url.isEmpty()) overrides.remove(key);
-    else {
-        QUrl u = QUrl::fromUserInput(url);
-        if (!u.isValid() || !QStringList{"https","http","file"}.contains(u.scheme())) return;
-        overrides.insert(key,u.toString());
+bool Backend::playStation(const QString &idOrUrl) {
+    for (const auto &entries : {shown, favorites, recent}) {
+        for (int i = 0; i < entries.size(); ++i) {
+            const auto station = entries[i].toMap();
+            if (stationId(station) == idOrUrl || station.value("url_resolved").toString() == idOrUrl) {
+                playbackQueue = entries; playbackIndex = i; start(station); return true;
+            }
+        }
     }
-    save(); emit changed();
+    if (!isWebUrl(idOrUrl)) return false;
+    QVariantMap station{{"name", QUrl(idOrUrl).host()}, {"url_resolved", idOrUrl}};
+    playbackQueue = {station}; playbackIndex = 0; start(station); return true;
+}
+bool Backend::setFavorite(const QString &id, bool value) {
+    for (const auto &entries : {shown, favorites, recent}) {
+        for (const auto &entry : entries) {
+            const auto station = entry.toMap();
+            if (stationId(station) == id || station.value("url_resolved").toString() == id) {
+                if (isFavorite(station) != value) toggleStationFavorite(station);
+                return true;
+            }
+        }
+    }
+    return false;
+}
+bool Backend::importFavorites(const QVariantList &entries) {
+    QVariantList merged = favorites;
+    for (const auto &value : entries) {
+        if (!value.canConvert<QVariantMap>()) return false;
+        auto entry = value.toMap();
+        const auto url = entry.value("url_resolved").toString();
+        if (entry.value("name").toString().trimmed().isEmpty() || !isWebUrl(url)) return false;
+        if (stationId(entry).isEmpty()) return false;
+        const auto duplicate = std::find_if(merged.cbegin(),merged.cend(),[&](const QVariant &v) {
+            return stationId(v.toMap()) == stationId(entry) || v.toMap().value("url_resolved").toString() == url;
+        });
+        if (duplicate != merged.cend()) continue;
+        if (!entry.contains("id") && !entry.contains("stationuuid"))
+            entry["id"] = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        merged.append(entry);
+    }
+    if (merged == favorites) return true;
+    rememberEdit(); favorites = merged; save();
+    if (tab == 0) browse(tab,filter,nation); else emit changed();
+    return true;
+}
+bool Backend::editStation(const QVariantMap &entry, const QString &name, const QString &url, const QString &website) {
+    if (name.trimmed().isEmpty() || !isWebUrl(url) || (!website.isEmpty() && !isWebUrl(website))) return false;
+    const auto id = stationId(entry);
+    const auto oldUrl = entry.value("url_resolved").toString();
+    auto it = std::find_if(favorites.begin(), favorites.end(), [&](const QVariant &v) { return stationId(v.toMap()) == id; });
+    if (it == favorites.end()) return false;
+    for (const auto &fav : favorites)
+        if (stationId(fav.toMap()) != id && fav.toMap().value("url_resolved").toString() == url) return false;
+    auto updated = it->toMap();
+    if (!updated.contains("id") && !updated.contains("stationuuid"))
+        updated["id"] = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    updated["name"] = name.trimmed(); updated["url_resolved"] = url; updated["homepage"] = website;
+    if (updated == it->toMap()) return true;
+    rememberEdit();
+    const auto oldCover = overrides.value(id, overrides.value(oldUrl));
+    if (oldCover.isValid()) { overrides.insert(stationId(updated),oldCover); }
+    *it = updated;
+    save(); if (tab == 0) browse(tab,filter,nation); else emit changed();
+    return true;
+}
+QString Backend::cover(const QVariantMap &station) const {
+    return overrides.value(stationId(station), overrides.value(station.value("url_resolved").toString(), station.value("favicon"))).toString();
+}
+bool Backend::setCover(const QVariantMap &station, const QString &url) {
+    const auto key = stationId(station);
+    if (key.isEmpty()) return false;
+    QString value;
+    if (!url.isEmpty()) {
+        QUrl u = QUrl::fromUserInput(url);
+        if (!u.isValid() || !QStringList{"https","http","file"}.contains(u.scheme())) return false;
+        value = u.toString();
+    }
+    if (overrides.value(key, overrides.value(station.value("url_resolved").toString())).toString() == value) return true;
+    rememberEdit();
+    if (value.isEmpty()) { overrides.remove(key); overrides.remove(station.value("url_resolved").toString()); }
+    else overrides.insert(key,value);
+    save(); emit changed(); return true;
 }
 static bool webUrl(const QUrl &url) {
     return url.isValid() && (url.scheme() == "http" || url.scheme() == "https") && !url.host().isEmpty();
@@ -262,7 +407,30 @@ static QList<QUrl> websiteImages(const QString &html, const QUrl &base) {
     return logos + icons + previews;
 }
 
+void Backend::toggleMute() {
+    if (level > 0) { unmutedLevel = level; setVolume(0); }
+    else setVolume(unmutedLevel > 0 ? unmutedLevel : .7);
+}
+void Backend::cancelCovers() {
+    ++coverGeneration;
+    for (auto *reply : coverReplies) {
+        reply->disconnect(this); reply->abort(); reply->deleteLater();
+    }
+    coverReplies.clear(); coverMessage.clear(); emit coversChanged();
+}
+void Backend::finishCoverReply(QNetworkReply *reply) {
+    coverFailed |= reply->error() != QNetworkReply::NoError;
+    coverReplies.remove(reply);
+    reply->deleteLater();
+    if (coverReplies.isEmpty()) {
+        coverMessage = candidates.isEmpty() ? (coverFailed ? tr("Logo search unavailable") : tr("No logos found")) : QString();
+        emit coversChanged();
+    }
+}
 void Backend::findCovers(const QVariantMap &station, const QString &keywords) {
+    cancelCovers();
+    coverFailed = false;
+    coverMessage = tr("Searching…");
     const QString term = keywords.trimmed().isEmpty() ? station.value("name").toString().section('|',0,0).trimmed() : keywords.trimmed();
     const int request = ++coverGeneration;
     candidates.clear(); emit coversChanged();
@@ -276,7 +444,7 @@ void Backend::findCovers(const QVariantMap &station, const QString &keywords) {
     auto alternatives = [this,request,add,station,term,keywords] {
         if (request != coverGeneration) return;
         add(QUrl(station.value("favicon").toString()));
-        if (term.isEmpty()) return;
+        if (term.isEmpty()) { coverMessage = candidates.isEmpty() ? tr("No logos found") : QString(); emit coversChanged(); return; }
         QUrl commons("https://commons.wikimedia.org/w/api.php");
         QUrlQuery q;
         for (const auto &pair : QList<QPair<QString,QString>>{
@@ -288,7 +456,8 @@ void Backend::findCovers(const QVariantMap &station, const QString &keywords) {
         QNetworkRequest req(commons);
         req.setRawHeader("User-Agent","radioQ/1.0"); req.setTransferTimeout(15000);
         auto *images = network->get(req);
-        connect(images,&QNetworkReply::finished,this,[images,add] {
+        coverReplies.insert(images);
+        connect(images,&QNetworkReply::finished,this,[this,images,add] {
             if (images->error()==QNetworkReply::NoError) {
                 auto pages=QJsonDocument::fromJson(images->readAll()).object().value("query").toObject().value("pages").toObject();
                 for (const auto &page : pages) {
@@ -296,19 +465,20 @@ void Backend::findCovers(const QVariantMap &station, const QString &keywords) {
                     if (!info.isEmpty()) add(QUrl(info.first().toObject().value("thumburl").toString()));
                 }
             }
-            images->deleteLater();
+            finishCoverReply(images);
         });
         QUrl directory("https://de1.api.radio-browser.info/json/stations/search");
         QUrlQuery query; query.addQueryItem("name",term);
         query.addQueryItem("limit","50"); directory.setQuery(query);
         QNetworkRequest search(directory); search.setRawHeader("User-Agent","radioQ/1.0"); search.setTransferTimeout(15000);
         auto *reply = network->get(search);
-        connect(reply,&QNetworkReply::finished,this,[reply,add] {
+        coverReplies.insert(reply);
+        connect(reply,&QNetworkReply::finished,this,[this,reply,add] {
             if (reply->error()==QNetworkReply::NoError) {
                 for (const auto &entry : QJsonDocument::fromJson(reply->readAll()).array())
                     add(QUrl(entry.toObject().value("favicon").toString()));
             }
-            reply->deleteLater();
+            finishCoverReply(reply);
         });
     };
     const QUrl homepage(station.value("homepage").toString());
@@ -316,12 +486,13 @@ void Backend::findCovers(const QVariantMap &station, const QString &keywords) {
     QNetworkRequest page(homepage); page.setTransferTimeout(10000);
     page.setRawHeader("User-Agent","radioQ/1.0");
     auto *site = network->get(page);
+    coverReplies.insert(site);
     connect(site,&QNetworkReply::finished,this,[this,site,request,add,alternatives] {
         if (request == coverGeneration && site->error() == QNetworkReply::NoError) {
             const QString html = QString::fromUtf8(site->read(1024*1024));
             for (const auto &image : websiteImages(html, site->url())) add(image);
         }
-        site->deleteLater();
         alternatives();
+        finishCoverReply(site);
     });
 }

@@ -17,7 +17,7 @@ A minimal, keyboard-friendly internet radio player for Linux, built with Qt 6.
 - Choose English, German, or the system UI language; search editable shortcuts by action or key combination.
 - Navigate with configurable keyboard shortcuts.
 - Control playback from the desktop media widget or hardware media keys via MPRIS 2 (Omarchy, KDE Plasma, GNOME and other MPRIS clients).
-- Use the command-line player independently of the desktop application.
+- Control the same player from the CLI or use independent foreground playback.
 
 ## Installation
 
@@ -45,13 +45,16 @@ Linux is the supported platform. The C++17/Qt Quick code is designed to be porta
 | Enter | Play selected station |
 | Space | Play / stop |
 | Ctrl+B | Toggle favorite |
-| Ctrl+D | Add station |
+| Ctrl+N | Add station |
 | Ctrl+I | Toggle station information |
 | Ctrl+, | Settings |
+| F6 / Shift+F6 | Change work area |
+| Ctrl+Z / Ctrl+Shift+Z | Undo / redo saved-station edits |
+| Shift+F10 | Station actions |
 | F1 | Help |
 | Ctrl+Q | Quit |
 
-In Settings, click a shortcut and press the new combination. Conflicting assignments are rejected with a warning; Escape cancels recording.
+In Settings, click a shortcut and press the new combination. Conflicting assignments are rejected with a warning; Escape cancels recording. Delete disables the focused shortcut, and Reset all shortcuts restores the defaults. Existing assignments are preserved.
 
 Click a station to select it without interrupting playback. The information sidebar follows deliberate station selection, not mouse hover. The accent-colored play symbol marks the playing station.
 
@@ -73,10 +76,11 @@ playerctl --player=radioq metadata
 
 ## Command line
 
-- `radioq search FM4 --country AT` — search, JSON output
-- `radioq favorites` / `radioq recent` — JSON output
-- `radioq play <stream-url>` — foreground audio, stop with Ctrl+C
-- `radioq --help` / `radioq --version`
+Use `radioq status --json`, `radioq list`, `radioq add NAME URL`, `radioq play ID`,
+or `radioq volume 0.4`. The CLI controls the open GUI and shares its saved
+stations. Independent foreground playback is available with `radioq play --foreground URL`.
+
+See [CLI reference](docs/CLI.md) for commands, exit codes, import/export and isolated profiles.
 
 ## Data and privacy
 

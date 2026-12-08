@@ -9,16 +9,25 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 DBus Multimedia Test)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Multimedia Test)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  find_package(Qt6 REQUIRED COMPONENTS DBus)
+endif()
 
 # Everything but main.cpp, shared by the app and the tests, so each source
 # compiles once and a new file in src/ needs no line here.
 file(GLOB radioq_sources CONFIGURE_DEPENDS src/*.cpp src/*.h)
 list(REMOVE_ITEM radioq_sources ${CMAKE_SOURCE_DIR}/src/main.cpp)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  list(REMOVE_ITEM radioq_sources ${CMAKE_SOURCE_DIR}/src/mpris.cpp ${CMAKE_SOURCE_DIR}/src/mpris.h)
+endif()
 add_library(radioq_core STATIC ${radioq_sources})
 target_include_directories(radioq_core PUBLIC src)
 target_link_libraries(radioq_core PUBLIC
-  Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Multimedia)
+  Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  target_link_libraries(radioq_core PUBLIC Qt6::DBus)
+endif()
 target_compile_options(radioq_core PUBLIC -Wall -Wextra)
 
 add_executable(radioq src/main.cpp src/resources.qrc)
@@ -37,6 +46,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_link_libraries(radioq_mpris_tests PRIVATE radioq_core Qt6::Test)
   add_test(NAME radioq_mpris_tests COMMAND "${DBUS_RUN_SESSION}" -- $<TARGET_FILE:radioq_mpris_tests>)
   set_tests_properties(radioq_mpris_tests PROPERTIES TIMEOUT 30)
+  add_test(NAME radioq_cli_integration COMMAND "${DBUS_RUN_SESSION}" -- bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_integration.sh" $<TARGET_FILE:radioq>)
+  set_tests_properties(radioq_cli_integration PROPERTIES TIMEOUT 40)
 endif()
 
 # `cmake --install build --prefix ~/.local` puts the app in the launcher
@@ -52,4 +63,4 @@ add_test(NAME radioq_install_icon COMMAND "${CMAKE_COMMAND}"
   "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/icon-install-test"
   "-DSOURCE_ICON=${CMAKE_CURRENT_SOURCE_DIR}/share/radioq.svg"
   -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/TestInstallIcon.cmake")
-install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/radioq)
+install(FILES LICENSE packaging/LICENSE-Lucide packaging/LICENSE-CLDR DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/radioq)
