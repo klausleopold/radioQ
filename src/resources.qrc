@@ -1,9 +1,11 @@
 <RCC>
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
+        <file>StationLogo.qml</file>
         <file>Suite.js</file>
         <file>SuiteIcon.qml</file>
         <file>RadioIcons.js</file>
+        <file>countries-de.json</file>
         <file alias="radioq.svg">../share/radioq.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/de.json">i18n/de.json</file>

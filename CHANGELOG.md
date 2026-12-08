@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Add keyboard area navigation, station context actions, undo/redo and shortcut reset/disable.
+- Adopt shared Q-app icons and compact app header, retaining live desktop theming.
+- Separate playback and directory search states, and validate station edits.
+- Add a shared GUI/CLI player, stable station IDs and isolated test profiles.
+- Export and merge favorites in JSON; protect edits with a profile owner lock.
+
 ## 1.1.0
 
 - Update station information on deliberate selection instead of mouse hover.
