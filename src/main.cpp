@@ -34,7 +34,7 @@ int main(int argc, char *argv[]) {
     app.setOrganizationName("radioQ");
     app.setOrganizationDomain("radioq.local");
     app.setApplicationName("radioq");
-    app.setApplicationVersion("1.1.0");
+    app.setApplicationVersion("1.2.0");
     if (cli) return runCli(args);
     QLockFile ownerLock(ownerLockPath());
     if (!ownerLock.tryLock(0)) { QTextStream(stderr) << "radioQ profile already in use" << Qt::endl; return 4; }

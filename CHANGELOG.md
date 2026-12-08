@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 - Add keyboard area navigation, station context actions, undo/redo and shortcut reset/disable.
 - Adopt shared Q-app icons and compact app header, retaining live desktop theming.
