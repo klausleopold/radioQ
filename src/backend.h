@@ -18,8 +18,11 @@ class Backend : public QObject {
     Q_PROPERTY(bool playing READ playing NOTIFY changed)
     Q_PROPERTY(QString title READ title NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
+    Q_PROPERTY(QString playbackStatus READ playbackStatus NOTIFY changed)
     Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY changed)
     Q_PROPERTY(bool favorite READ favorite NOTIFY changed)
+    Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
+    Q_PROPERTY(bool canRedo READ canRedo NOTIFY changed)
 public:
     explicit Backend(QObject *parent = nullptr, bool persistent = true, QNetworkAccessManager *manager = nullptr);
     QVariantList stations() const { return shown; }
@@ -27,6 +30,7 @@ public:
     bool playing() const;
     QString title() const;
     QString status() const { return message; }
+    QString playbackStatus() const;
     double volume() const { return level; }
     bool favorite() const;
     void setVolume(double value);
@@ -49,9 +53,15 @@ public:
     Q_INVOKABLE void toggleFavorite();
     Q_INVOKABLE bool isFavorite(const QVariantMap &station) const;
     Q_INVOKABLE void toggleStationFavorite(const QVariantMap &station);
-    Q_INVOKABLE void addStation(const QString &name, const QString &url);
+    Q_INVOKABLE bool addStation(const QString &name, const QString &url);
     Q_INVOKABLE void moveFavorite(int from, int to);
-    Q_INVOKABLE void setCover(const QVariantMap &station, const QString &url);
+    Q_INVOKABLE bool setCover(const QVariantMap &station, const QString &url);
+    Q_INVOKABLE void undo();
+    Q_INVOKABLE void redo();
+    Q_INVOKABLE void cancelSearch();
+    Q_INVOKABLE void copyStreamUrl(const QVariantMap &station);
+    bool canUndo() const { return !undoStack.isEmpty(); }
+    bool canRedo() const { return !redoStack.isEmpty(); }
     Q_INVOKABLE bool isWebUrl(const QString &url) const;
     Q_INVOKABLE void findCovers(const QVariantMap &station, const QString &keywords = {});
     Q_INVOKABLE QString cover(const QVariantMap &station) const;
@@ -62,6 +72,10 @@ signals:
     void coversChanged();
     void changed();
 private:
+    struct EditState { QVariantList favorites; QVariantMap covers; };
+    QList<EditState> undoStack, redoStack;
+    void rememberEdit();
+    void restoreEdit(const EditState &state);
     void save();
     void start(const QVariantMap &station);
     QVariantList favorites, recent, shown, playbackQueue;
@@ -77,7 +91,7 @@ private:
     std::unique_ptr<QSettings> settings;
     std::unique_ptr<QAudioOutput> output;
     std::unique_ptr<QMediaPlayer> player;
-    QString message, filter, nation;
+    QString message, playbackError, filter, nation;
     int tab = 0, generation = 0;
     double level = .7;
 };

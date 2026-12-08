@@ -69,5 +69,20 @@
   "Cancel": "Cancel",
   "No matching shortcuts": "No matching shortcuts",
   "Press keys…": "Press keys…",
-  "%1 is already assigned to %2.": "%1 is already assigned to %2."
+  "%1 is already assigned to %2.": "%1 is already assigned to %2.",
+  "Search favorites": "Search favorites",
+  "Search station directory": "Search station directory",
+  "Search recently played": "Search recently played",
+  "Next area": "Next area",
+  "Previous area": "Previous area",
+  "Undo": "Undo",
+  "Redo": "Redo",
+  "Disabled": "Disabled",
+  "Enter a name and a unique HTTP(S) stream URL.": "Enter a name and a unique HTTP(S) stream URL.",
+  "Paused": "Paused",
+  "Connecting…": "Connecting…",
+  "Reset all shortcuts": "Reset all shortcuts",
+  "Enter to record, Delete to disable": "Enter to record, Delete to disable",
+  "Station actions": "Station actions",
+  "Copy stream URL": "Copy stream URL"
 }

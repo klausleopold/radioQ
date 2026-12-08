@@ -8,6 +8,8 @@
 #include <QMediaMetaData>
 #include <algorithm>
 #include <QLocale>
+#include <QGuiApplication>
+#include <QClipboard>
 
 Backend::Backend(QObject *parent, bool persistent, QNetworkAccessManager *manager)
     : QObject(parent), network(manager ? manager : new QNetworkAccessManager(this)) {
@@ -24,10 +26,53 @@ Backend::Backend(QObject *parent, bool persistent, QNetworkAccessManager *manage
     browse(0, {}, {});
 }
 bool Backend::playing() const { return player && player->playbackState() == QMediaPlayer::PlayingState; }
+QString Backend::playbackStatus() const {
+    if (!playbackError.isEmpty()) return playbackError;
+    if (livePaused) return tr("Paused");
+    if (!player) return tr("Stopped");
+    if (player->mediaStatus() == QMediaPlayer::LoadingMedia || player->mediaStatus() == QMediaPlayer::BufferingMedia)
+        return tr("Connecting…");
+    if (playing()) return tr("Live");
+    return tr("Stopped");
+}
 QString Backend::title() const { return player ? player->metaData().stringValue(QMediaMetaData::Title) : QString(); }
 bool Backend::favorite() const { return !active.isEmpty() && isFavorite(active); }
 void Backend::save() {
     if (settings) { settings->setValue("covers", overrides); settings->setValue("favorites", favorites); settings->setValue("recent", recent); settings->setValue("volume",level); }
+}
+void Backend::rememberEdit() {
+    undoStack.append({favorites, overrides});
+    if (undoStack.size() > 100) undoStack.removeFirst();
+    redoStack.clear();
+}
+void Backend::restoreEdit(const EditState &state) {
+    favorites = state.favorites;
+    overrides = state.covers;
+    save();
+    if (tab == 0) browse(tab, filter, nation);
+    else emit changed();
+}
+void Backend::undo() {
+    if (!canUndo()) return;
+    redoStack.append({favorites, overrides});
+    restoreEdit(undoStack.takeLast());
+}
+void Backend::redo() {
+    if (!canRedo()) return;
+    undoStack.append({favorites, overrides});
+    restoreEdit(redoStack.takeLast());
+}
+void Backend::copyStreamUrl(const QVariantMap &station) {
+    QGuiApplication::clipboard()->setText(station.value("url_resolved").toString());
+}
+void Backend::cancelSearch() {
+    ++generation;
+    for (auto *reply : searchReplies) {
+        reply->disconnect(this); reply->abort(); reply->deleteLater();
+    }
+    searchReplies.clear();
+    message.clear();
+    emit changed();
 }
 void Backend::setVolume(double value) { level = std::clamp(value,0.,1.); if(output) output->setVolume(level); save(); emit changed(); }
 QVariantList Backend::countries() const {
@@ -127,10 +172,11 @@ void Backend::start(const QVariantMap &station) {
         output->setVolume(level); player->setAudioOutput(output.get());
         connect(player.get(),&QMediaPlayer::playbackStateChanged,this,&Backend::changed);
         connect(player.get(),&QMediaPlayer::metaDataChanged,this,&Backend::changed);
-        connect(player.get(),&QMediaPlayer::errorOccurred,this,[this]{ message=player->errorString(); emit changed(); });
+        connect(player.get(),&QMediaPlayer::mediaStatusChanged,this,&Backend::changed);
+        connect(player.get(),&QMediaPlayer::errorOccurred,this,[this]{ playbackError=player->errorString(); emit changed(); });
     }
     active=station; recent.removeAll(station); recent.prepend(station); while(recent.size()>50) recent.removeLast(); save();
-    message.clear(); player->setSource(QUrl(station.value("url_resolved").toString())); player->play(); emit changed();
+    playbackError.clear(); player->setSource(QUrl(station.value("url_resolved").toString())); player->play(); emit changed();
 }
 void Backend::play(int index) {
     if (index < 0 || index >= shown.size()) return;
@@ -142,7 +188,7 @@ void Backend::resume() {
     if (playing()) return;
     if (!player) { if (!shown.isEmpty()) play(0); return; }
     livePaused = false;
-    message.clear();
+    playbackError.clear();
     player->play();
     emit changed();
 }
@@ -172,6 +218,7 @@ bool Backend::isFavorite(const QVariantMap &station) const {
 }
 void Backend::toggleStationFavorite(const QVariantMap &station) {
     if (station.value("url_resolved").toString().isEmpty()) return;
+    rememberEdit();
     if (isFavorite(station)) favorites.removeIf([&](const QVariant &v) {
         return v.toMap().value("url_resolved").toString() == station.value("url_resolved").toString();
     });
@@ -179,18 +226,19 @@ void Backend::toggleStationFavorite(const QVariantMap &station) {
     save(); if(tab==0) browse(tab,filter,nation); else emit changed();
 }
 void Backend::toggleFavorite() { toggleStationFavorite(active); }
-void Backend::addStation(const QString &name,const QString &url) {
-    QUrl u(url); if(name.trimmed().isEmpty() || !u.isValid() || !QStringList{"http","https"}.contains(u.scheme()) || u.host().isEmpty()) return;
+bool Backend::addStation(const QString &name,const QString &url) {
+    QUrl u(url); if(name.trimmed().isEmpty() || !u.isValid() || !QStringList{"http","https"}.contains(u.scheme()) || u.host().isEmpty()) return false;
     QVariantMap s{{"name",name.trimmed()},{"url_resolved",url},{"country",""},{"tags",""},{"favicon",""}};
-    if(!favorites.contains(s)) favorites.prepend(s);
-    save(); browse(0,{},{});
+    if (isFavorite(s)) return false;
+    rememberEdit(); favorites.prepend(s);
+    save(); browse(0,{},{}); return true;
 }
 
 void Backend::moveFavorite(int from, int to) {
     if (tab != 0 || from < 0 || to < 0 || from >= shown.size() || to >= shown.size() || from == to) return;
     const int a = favorites.indexOf(shown[from]), b = favorites.indexOf(shown[to]);
     if (a < 0 || b < 0) return;
-    favorites.move(a,b); save(); browse(tab,filter,nation);
+    rememberEdit(); favorites.move(a,b); save(); browse(tab,filter,nation);
 }
 static QString stationKey(const QVariantMap &station) {
     return station.value("url_resolved").toString();
@@ -198,16 +246,20 @@ static QString stationKey(const QVariantMap &station) {
 QString Backend::cover(const QVariantMap &station) const {
     return overrides.value(stationKey(station),station.value("favicon")).toString();
 }
-void Backend::setCover(const QVariantMap &station, const QString &url) {
+bool Backend::setCover(const QVariantMap &station, const QString &url) {
     const auto key = stationKey(station);
-    if (key.isEmpty()) return;
-    if (url.isEmpty()) overrides.remove(key);
-    else {
+    if (key.isEmpty()) return false;
+    QString value;
+    if (!url.isEmpty()) {
         QUrl u = QUrl::fromUserInput(url);
-        if (!u.isValid() || !QStringList{"https","http","file"}.contains(u.scheme())) return;
-        overrides.insert(key,u.toString());
+        if (!u.isValid() || !QStringList{"https","http","file"}.contains(u.scheme())) return false;
+        value = u.toString();
     }
-    save(); emit changed();
+    if (overrides.value(key).toString() == value) return true;
+    rememberEdit();
+    if (value.isEmpty()) overrides.remove(key);
+    else overrides.insert(key,value);
+    save(); emit changed(); return true;
 }
 static bool webUrl(const QUrl &url) {
     return url.isValid() && (url.scheme() == "http" || url.scheme() == "https") && !url.host().isEmpty();

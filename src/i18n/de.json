@@ -69,5 +69,20 @@
   "Cancel": "Abbrechen",
   "No matching shortcuts": "Keine passenden Tastenkürzel",
   "Press keys…": "Tasten drücken…",
-  "%1 is already assigned to %2.": "%1 ist bereits für „%2“ belegt."
+  "%1 is already assigned to %2.": "%1 ist bereits für „%2“ belegt.",
+  "Search favorites": "Favoriten suchen",
+  "Search station directory": "Senderverzeichnis durchsuchen",
+  "Search recently played": "Zuletzt gehörte Sender suchen",
+  "Next area": "Nächster Bereich",
+  "Previous area": "Vorheriger Bereich",
+  "Undo": "Rückgängig",
+  "Redo": "Wiederholen",
+  "Disabled": "Deaktiviert",
+  "Enter a name and a unique HTTP(S) stream URL.": "Name und eine eindeutige HTTP(S)-Stream-URL eingeben.",
+  "Paused": "Pausiert",
+  "Connecting…": "Verbindung wird aufgebaut…",
+  "Reset all shortcuts": "Alle Tastenkürzel zurücksetzen",
+  "Enter to record, Delete to disable": "Enter zum Aufzeichnen, Entf zum Deaktivieren",
+  "Station actions": "Senderaktionen",
+  "Copy stream URL": "Stream-URL kopieren"
 }

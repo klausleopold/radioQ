@@ -207,8 +207,10 @@ public:
     QList<QUrl> requests;
     bool multipleLogos = false;
 protected:
-    QNetworkReply *createRequest(Operation, const QNetworkRequest &request, QIODevice *) override {
+    QNetworkReply *createRequest(Operation operation, const QNetworkRequest &request, QIODevice *outgoing) override {
         const auto url = request.url();
+        if (url.scheme() == "data" || url.scheme() == "qrc")
+            return QNetworkAccessManager::createRequest(operation, request, outgoing);
         requests << url;
         QByteArray body;
         bool ok = true;
@@ -277,6 +279,26 @@ private slots:
         QCOMPARE(backend.cover(station), QString("https://example.org/logo.png"));
         backend.setCover(station,"");
         QVERIFY(backend.cover(station).isEmpty());
+    }
+
+    void editsCanBeUndone() {
+        Backend backend(nullptr, false);
+        QVERIFY(backend.addStation("A", "https://example.org/a"));
+        QVERIFY(!backend.addStation("Duplicate", "https://example.org/a"));
+        QVERIFY(backend.addStation("B", "https://example.org/b"));
+        const auto station = backend.stations().first().toMap();
+        QVERIFY(backend.setCover(station, "https://example.org/logo.png"));
+        backend.toggleStationFavorite(station);
+        QCOMPARE(backend.stations().size(), 1);
+        backend.undo();
+        QVERIFY(backend.isFavorite(station));
+        QCOMPARE(backend.cover(station), QString("https://example.org/logo.png"));
+        backend.undo();
+        QVERIFY(backend.cover(station).isEmpty());
+        backend.redo();
+        QCOMPARE(backend.cover(station), QString("https://example.org/logo.png"));
+        backend.redo();
+        QVERIFY(!backend.isFavorite(station));
     }
 
     void websiteLogosComeFirst() {
