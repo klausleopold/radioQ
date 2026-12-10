@@ -27,7 +27,7 @@ On Arch Linux or Omarchy, install the build dependencies:
 sudo pacman -S --needed base-devel cmake dbus qt6-base qt6-declarative qt6-multimedia qt6-multimedia-ffmpeg qt6-svg noto-fonts
 git clone https://github.com/klausleopold/radioQ.git
 cd radioQ
-git checkout v1.2.0
+git checkout v1.2.1
 bin/test
 cmake --install build --prefix "$HOME/.local"
 ```

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.1
 
 - Double-click a station row to start playback in Favorites, Discover or Recently played.
 
