@@ -32,7 +32,7 @@ int runCli(const QStringList &input) {
                "play --foreground URL: independent player until Ctrl+C. --version / --help.\n";
         return 0;
     }
-    if (cmd == "--version") { out << "radioQ 1.2.0\n"; return 0; }
+    if (cmd == "--version") { out << "radioQ 1.2.1\n"; return 0; }
     if (cmd == "import") {
         if (args.size() != 2) return report(commandError(2,"Usage: import FILE"));
         QFile file(args[1]);
