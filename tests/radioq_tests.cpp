@@ -4,11 +4,14 @@
 #include <QQmlNetworkAccessManagerFactory>
 #include <QDesktopServices>
 #include <QTimer>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <cstring>
 #include <QStandardPaths>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonArray>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QQmlApplicationEngine>
@@ -206,6 +209,7 @@ class CoverNetwork : public QNetworkAccessManager {
 public:
     QList<QUrl> requests;
     bool multipleLogos = false;
+    QByteArray directoryStations;
 protected:
     QNetworkReply *createRequest(Operation operation, const QNetworkRequest &request, QIODevice *outgoing) override {
         const auto url = request.url();
@@ -224,7 +228,9 @@ protected:
             body = R"JSON({"query":{"pages":{"1":{"imageinfo":[{"thumburl":"https://images.example/commons.png"}]}}}})JSON";
         } else if (url.host() == "de1.api.radio-browser.info") {
             body = R"JSON([{"favicon":"https://images.example/directory.png"}])JSON";
-            if (multipleLogos)
+            if (!directoryStations.isEmpty())
+                body = directoryStations;
+            else if (multipleLogos)
                 body = R"JSON([{"favicon":"https://images.example/one.png"},{"favicon":"https://images.example/two.png"},{"favicon":"https://images.example/three.png"},{"favicon":"https://images.example/four.png"},{"favicon":"https://images.example/five.png"}])JSON";
         } else if (url.host() == "images.example") {
             QImage image(16, 16, QImage::Format_RGB32);
@@ -591,6 +597,95 @@ private slots:
             }
         }
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
+    void stationDoubleClick_data() {
+        QTest::addColumn<int>("mode");
+        QTest::newRow("favorites") << 0;
+        QTest::newRow("discover") << 1;
+        QTest::newRow("recent") << 2;
+    }
+
+    void stationDoubleClick() {
+        QFETCH(int, mode);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Translator translator(dir.path() + "/language");
+        Theme theme(dir.path());
+        // A local endpoint keeps media requests off the public internet.
+        // This test verifies activation, not audio decoding.
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        connect(&server, &QTcpServer::newConnection, &server, [&] {
+            while (auto *socket = server.nextPendingConnection()) {
+                connect(socket, &QTcpSocket::readyRead, socket, [socket] {
+                    if (!socket->peek(socket->bytesAvailable()).contains("\r\n\r\n")) return;
+                    socket->readAll();
+                    socket->write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    socket->disconnectFromHost();
+                });
+            }
+        });
+        const QString base = QString("http://127.0.0.1:%1/").arg(server.serverPort());
+        CoverNetwork network;
+        network.directoryStations = QJsonDocument(QJsonArray{
+            QJsonObject{{"name", "Directory A"}, {"url_resolved", base + "a"}},
+            QJsonObject{{"name", "Directory B"}, {"url_resolved", base + "b"}}
+        }).toJson();
+        Backend backend(nullptr, false, &network);
+        QVERIFY(backend.addStation("Station A", base + "a"));
+        QVERIFY(backend.addStation("Station B", base + "b"));
+        if (mode == 2) {
+            backend.play(0);
+            backend.play(1);
+            backend.stop();
+        }
+        CoverNetworkFactory factory;
+        ShortcutKeys shortcutKeys;
+        QQmlApplicationEngine engine;
+        engine.setNetworkAccessManagerFactory(&factory);
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("shortcutKeys", &shortcutKeys);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *stations = item(window->contentItem(), "stations");
+        QVERIFY(stations);
+        stations->forceActiveFocus();
+        QTest::keyClick(window, static_cast<Qt::Key>(Qt::Key_1 + mode));
+        QTRY_COMPARE(window->property("mode").toInt(), mode);
+        QTRY_COMPARE(stations->property("count").toInt(), 2);
+        QTRY_VERIFY(!window->property("restoringSelection").toBool());
+        const auto before = backend.current();
+        const auto expected = backend.stations().at(1).toMap();
+        const auto favorites = backend.savedFavorites();
+        const auto point = stations->mapToScene(QPointF(160, 46 + 20)).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point);
+        QTRY_COMPARE(stations->property("currentIndex").toInt(), 1);
+        QCOMPARE(backend.current(), before);
+        auto *row = stations->property("currentItem").value<QQuickItem *>();
+        QVERIFY(row);
+        QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier,
+                           row->mapToScene(QPointF(160, 20)).toPoint());
+        QTRY_COMPARE(backend.current(), expected);
+        QVERIFY(stations->hasActiveFocus());
+        QCOMPARE(backend.savedFavorites(), favorites);
+        QCOMPARE(window->property("dragFrom").toInt(), -1);
+
+        // The keyboard still activates the selected row.
+        QTest::keyClick(window, Qt::Key_Up);
+        QTRY_COMPARE(stations->property("currentIndex").toInt(), 0);
+        const auto keyboardStation = backend.stations().first().toMap();
+        QCOMPARE(backend.current(), expected);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(backend.current(), keyboardStation);
+        backend.stop();
     }
 
     void windowLoadsAndAnswersTheKeyboard() {
