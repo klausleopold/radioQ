@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Double-click a station row to start playback in Favorites, Discover or Recently played.
+
 ## 1.2.0
 
 - Add keyboard area navigation, station context actions, undo/redo and shortcut reset/disable.

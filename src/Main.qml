@@ -520,6 +520,13 @@ ApplicationWindow {
                             required property int index
                             width: list.width; height: 46
                             readonly property bool live: backend.playing && backend.stationId(modelData) === backend.stationId(win.station)
+                            function activateStation() {
+                                win.keyboardNavigation = false
+                                list.currentIndex = index
+                                list.forceActiveFocus()
+                                win.updateSelectedInfo()
+                                backend.play(index)
+                            }
                             HoverHandler { id: rowHover }
                             color: ListView.isCurrentItem ? Qt.alpha(theme.accent,.10) : "transparent"; radius: Math.min(4,theme.radius)
                             border.width: ListView.isCurrentItem ? 1 : 0; border.color: theme.accent
@@ -555,6 +562,11 @@ ApplicationWindow {
                                 }
                                 onCanceled: win.cancelDrag()
                                 onClicked: if (infoPanel.visible) infoPanel.entry = modelData
+                                onDoubleClicked: mouse => {
+                                    if (mouse.button !== Qt.LeftButton) return
+                                    win.cancelDrag()
+                                    stationRow.activateStation()
+                                }
                                 onReleased: mouse => {
                                     const target = win.dragTarget
                                     const from = win.dragFrom
@@ -570,7 +582,7 @@ ApplicationWindow {
                                 visible: stationRow.live || (!win.keyboardNavigation && (rowHover.hovered || hovered)) || (list.activeFocus && list.currentIndex === index) || activeFocus
                                 hint: qsTr("Play station"); keyHint: keys.select; Accessible.name: hint
                                 iconColor: stationRow.live ? theme.accent : win.muted; iconFilled: stationRow.live
-                                onClicked: { win.keyboardNavigation = false; list.currentIndex = index; list.forceActiveFocus(); updateSelectedInfo(); backend.play(index) }
+                                onClicked: stationRow.activateStation()
                             }
                             QuietButton {
                                 anchors.right: parent.right; anchors.rightMargin: 5; anchors.verticalCenter: parent.verticalCenter

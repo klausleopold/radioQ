@@ -56,7 +56,7 @@ Linux is the supported platform. The C++17/Qt Quick code is designed to be porta
 
 In Settings, click a shortcut and press the new combination. Conflicting assignments are rejected with a warning; Escape cancels recording. Delete disables the focused shortcut, and Reset all shortcuts restores the defaults. Existing assignments are preserved.
 
-Click a station to select it without interrupting playback. The information sidebar follows deliberate station selection, not mouse hover. The accent-colored play symbol marks the playing station.
+Click a station to select it without interrupting playback, or double-click it to play it immediately. The information sidebar follows deliberate station selection, not mouse hover. The accent-colored play symbol marks the playing station.
 
 In the cover picker, Tab moves from the keyword field to the logo grid, Shift+Tab moves back, arrow keys navigate the grid, and Enter applies the selected image. Escape closes the picker.
 
