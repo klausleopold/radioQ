@@ -14,7 +14,8 @@
 #include <QFile>
 
 Backend::Backend(QObject *parent, bool persistent, QNetworkAccessManager *manager)
-    : QObject(parent), network(manager ? manager : new QNetworkAccessManager(this)) {
+    : QObject(parent), network(manager ? manager : new QNetworkAccessManager(this)), nowPlaying(network) {
+    connect(&nowPlaying, &NowPlaying::changed, this, &Backend::changed);
     if (persistent) {
         settings = std::make_unique<QSettings>("radioQ", "radioQ");
         QSettings legacy("omRadio", "omRadio");
@@ -38,7 +39,19 @@ QString Backend::playbackStatus() const {
     if (playing()) return tr("Live");
     return tr("Stopped");
 }
-QString Backend::title() const { return player ? player->metaData().stringValue(QMediaMetaData::Title) : QString(); }
+QString Backend::title() const {
+    if (!playing()) return {};
+    // Once a live metadata source is known, do not revive stale static Qt
+    // tags if that source reports an empty title.
+    if (nowPlaying.authoritative()) return nowPlaying.title();
+    const auto meta = player->metaData();
+    const auto title = meta.stringValue(QMediaMetaData::Title).trimmed();
+    if (title.isEmpty() || title.compare(active.value("name").toString(), Qt::CaseInsensitive) == 0)
+        return {};
+    const auto artist = meta.stringValue(QMediaMetaData::ContributingArtist).trimmed();
+    return artist.isEmpty() || title.startsWith(artist + " - ", Qt::CaseInsensitive)
+        ? title : artist + " - " + title;
+}
 bool Backend::favorite() const { return !active.isEmpty() && isFavorite(active); }
 bool Backend::save() {
     if (!settings) return true;
@@ -193,11 +206,20 @@ void Backend::start(const QVariantMap &station) {
     if(!player) {
         output=std::make_unique<QAudioOutput>(); player=std::make_unique<QMediaPlayer>();
         output->setVolume(level); player->setAudioOutput(output.get());
-        connect(player.get(),&QMediaPlayer::playbackStateChanged,this,&Backend::changed);
+        connect(player.get(), &QMediaPlayer::playbackStateChanged, this, [this] {
+            if (playing()) nowPlaying.start(player->source());
+            else nowPlaying.stop();
+            emit changed();
+        });
         connect(player.get(),&QMediaPlayer::metaDataChanged,this,&Backend::changed);
         connect(player.get(),&QMediaPlayer::mediaStatusChanged,this,&Backend::changed);
         connect(player.get(),&QMediaPlayer::errorOccurred,this,[this]{ playbackError=player->errorString(); emit changed(); });
     }
+    // Stop the old metadata request before changing station, even on a rapid
+    // switch. Delayed replies must never be attributed to the new station.
+    player->stop();
+    nowPlaying.stop();
+    player->setSource(QUrl());
     active=station; recent.removeIf([&](const QVariant &v) { return stationId(v.toMap()) == stationId(station); }); recent.prepend(station); while(recent.size()>50) recent.removeLast(); save();
     playbackError.clear(); player->setSource(QUrl(station.value("url_resolved").toString())); player->play(); emit changed();
 }

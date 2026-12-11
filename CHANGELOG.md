@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Show automatically refreshed track information beside the active station in the footer, with ICY and public Icecast, AzuraCast and SHOUTcast metadata support.
+
 ## 1.2.1
 
 - Double-click a station row to start playback in Favorites, Discover or Recently played.

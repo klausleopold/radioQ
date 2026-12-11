@@ -686,13 +686,39 @@ ApplicationWindow {
                 Layout.fillWidth: true; Layout.preferredHeight: 60
                 RowLayout { anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14; spacing: 10
                 StationLogo { entry: win.station; Layout.preferredWidth: 38; Layout.preferredHeight: 38 }
-                ColumnLayout { Layout.fillWidth: true; Label { text: win.station.name || "radioQ"; font.bold: true; font.pixelSize: 14; Layout.fillWidth: true; elide: Text.ElideRight } Caption { text: backend.playing && backend.title ? backend.title : backend.playbackStatus; Layout.fillWidth: true; elide: Text.ElideRight } }
+                ColumnLayout {
+                    id: footerStation
+                    objectName: "footerStation"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 48
+                    Layout.preferredWidth: 120
+                    Label { text: win.station.name || "radioQ"; textFormat: Text.PlainText; font.bold: true; font.pixelSize: 14; Layout.fillWidth: true; elide: Text.ElideRight }
+                    Caption { text: backend.playbackStatus; textFormat: Text.PlainText; Layout.fillWidth: true; elide: Text.ElideRight }
+                }
+                Label {
+                    id: footerTrack
+                    objectName: "footerTrack"
+                    text: backend.title
+                    visible: text.length > 0
+                    textFormat: Text.PlainText
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 60
+                    Layout.preferredWidth: 240
+                    font.pixelSize: 13
+                    wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                    maximumLineCount: 2
+                    elide: Text.ElideRight
+                    Accessible.name: text
+                    HoverHandler { id: trackHover }
+                    ToolTip.visible: trackHover.hovered && footerTrack.truncated
+                    ToolTip.text: footerTrack.text
+                }
                 QuietButton { iconName: "skip-back"; hint: qsTr("Previous station"); enabled: backend.canPrevious; onClicked: backend.previous() }
                 QuietButton { objectName: "playButton"; iconName: backend.playing ? "square" : "play"; hint: backend.playing ? qsTr("Stop playback") : qsTr("Play or stop"); keyHint: keys.play; focus: true; Accessible.name: hint; font.pixelSize: 16; onClicked: backend.toggle() }
                 QuietButton { iconName: "skip-forward"; hint: qsTr("Next station"); enabled: backend.canNext; onClicked: backend.next() }
                 QuietButton { iconName: "star"; iconFilled: backend.favorite; hint: qsTr("Toggle favorite"); keyHint: keys.favorite; Accessible.name: hint; font.pixelSize: 16; enabled: !!win.station.name; onClicked: backend.toggleFavorite() }
                 QuietButton { iconName: backend.volume > 0 ? "volume-2" : "volume-x"; hint: backend.volume > 0 ? qsTr("Mute") : qsTr("Unmute"); onClicked: backend.toggleMute() }
-                Slider { Layout.preferredWidth: win.width < 650 ? 75 : 110; from: 0; to: 1; value: backend.volume; onMoved: backend.volume = value; Accessible.name: qsTr("Volume") }
+                Slider { objectName: "footerVolume"; Layout.preferredWidth: win.width < 650 ? 75 : 110; from: 0; to: 1; value: backend.volume; onMoved: backend.volume = value; Accessible.name: qsTr("Volume") }
                 Caption { text: Math.round(backend.volume * 100) + "%" }
                 }
             }
