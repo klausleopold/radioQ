@@ -13,6 +13,7 @@ A minimal, keyboard-friendly internet radio player for Linux, built with Qt 6.
 - Discover stations by name, country, region and genre using Radio Browser.
 - Save and reorder favorites; revisit recently played stations.
 - See station metadata with clickable website and stream links, choose custom artwork and adjust volume. Logo search checks the station website first, then offers alternatives from Radio Browser and Wikimedia Commons.
+- See the currently playing song next to the station in the footer; track metadata updates automatically when the broadcaster provides it.
 - Follow the native system theme (Omarchy colors, or the desktop palette provided by Qt), or choose a fixed light or dark mode.
 - Choose English, German, or the system UI language; search editable shortcuts by action or key combination.
 - Navigate with configurable keyboard shortcuts.
@@ -60,6 +61,31 @@ Click a station to select it without interrupting playback, or double-click it t
 
 In the cover picker, Tab moves from the keyword field to the logo grid, Shift+Tab moves back, arrow keys navigate the grid, and Enter applies the selected image. Escape closes the picker.
 
+## Now playing
+
+The footer shows the active station and playback status on the left, with the
+current artist and title alongside them when available. Selecting a different
+station without playing it does not change the title. The title is cleared
+when playback stops or the station changes. Long titles wrap or elide at
+narrow window sizes.
+
+radioQ requests ICY metadata directly from the playing stream and refreshes
+it approximately every 30 seconds (every two minutes if unavailable). If
+ICY has no title, recognized servers can provide one through their documented
+public interfaces: [Icecast 2.4 JSON statistics](https://icecast.org/docs/icecast-2.4.1/server-stats.html),
+[AzuraCast Now Playing](https://www.azuracast.com/docs/developers/now-playing-data/)
+and [SHOUTcast DNAS public statistics](https://sc-mirror.shoutca.st/docs/DNAS_Server_JSON_Responses.html).
+These fallbacks require an identifiable station/mount on the stream server.
+Qt's own media metadata remains a fallback when no supported live source is
+recognized. Requests are bounded, independent of audio playback, and only
+made while playing. No website scraping, music recognition, or private APIs
+are used. If no title is supplied, the track area is empty.
+
+The [official FM4 MP3 streams](https://fm4.orf.at/story/frequenzen-streams100/fm4-frequenzen-und-streams)
+supply ICY metadata, which can include programme names as well as songs.
+Other stations may provide no track details, delayed updates, or programme
+information instead of separate artist/title fields.
+
 ## Desktop media controls
 
 radioQ publishes a standard MPRIS 2 player on the Linux session D-Bus. No desktop-specific extension is required; the desktop or media-key manager must support MPRIS. The player reports its station, track title (when supplied by the stream), artwork, playback state and volume.
@@ -84,7 +110,7 @@ See [CLI reference](docs/CLI.md) for commands, exit codes, import/export and iso
 
 ## Data and privacy
 
-Favorites, recent stations, artwork overrides and settings are stored locally using Qt settings. Discover queries go to Radio Browser. Playback and station artwork requests contact the respective third-party servers; the artwork browser also queries Wikimedia Commons and station websites. These services may receive your IP address and request details. There is no radioQ account or hosted backend.
+Favorites, recent stations, artwork overrides and settings are stored locally using Qt settings. Discover queries go to Radio Browser. Playback, bounded now-playing metadata requests and station artwork requests contact the respective third-party servers; the artwork browser also queries Wikimedia Commons and station websites. These services may receive your IP address and request details. There is no radioQ account or hosted backend.
 
 ## Development
 

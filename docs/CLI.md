@@ -42,7 +42,9 @@ Errors go to stderr with `ok:false`, `exitCode` and `error.message`.
 Without the option, list and search commands retain JSON array output;
 other commands return the result data. Help/version remain plain text.
 Playback acceptance does not prove that the network stream is audible: use
-`status` to observe the player.
+`status` to observe the player. The status result includes the current
+`title` (artist and track as supplied by the broadcaster, or an empty string
+when unavailable or stopped).
 
 | Exit | Meaning |
 |---|---|

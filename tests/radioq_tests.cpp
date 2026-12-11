@@ -1,4 +1,6 @@
 #include <QDir>
+#include <QDataStream>
+#include "commands.h"
 #include <QBuffer>
 #include <QImage>
 #include <QQmlNetworkAccessManagerFactory>
@@ -686,6 +688,116 @@ private slots:
         QTest::keyClick(window, Qt::Key_Return);
         QTRY_COMPARE(backend.current(), keyboardStation);
         backend.stop();
+    }
+
+    void nowPlayingFooter() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Translator translator(dir.path() + "/language");
+        Theme theme(dir.path());
+        // Real silent audio and metadata on loopback. Recognize radioQ's
+        // short-lived metadata request separately from Qt Multimedia's audio.
+        QByteArray wav;
+        QDataStream data(&wav, QIODevice::WriteOnly);
+        data.setByteOrder(QDataStream::LittleEndian);
+        const quint32 bytes = 8000 * 2 * 60;
+        data.writeRawData("RIFF", 4); data << quint32(36 + bytes);
+        data.writeRawData("WAVEfmt ", 8);
+        data << quint32(16) << quint16(1) << quint16(1) << quint32(8000)
+             << quint32(16000) << quint16(2) << quint16(16);
+        data.writeRawData("data", 4); data << bytes;
+        wav.append(QByteArray(bytes, '\0'));
+        const QString song = "An Artist - A rather long song title";
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        connect(&server, &QTcpServer::newConnection, &server, [&] {
+            while (auto *socket = server.nextPendingConnection()) {
+                connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+                connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+                    if (!socket->peek(socket->bytesAvailable()).contains("\r\n\r\n")) return;
+                    const auto req = socket->readAll();
+                    QByteArray body = wav, headers = "Content-Type: audio/wav\r\n";
+                    if (req.toLower().contains("user-agent: radioq\r\n")) {
+                        body = QByteArray(8, 'a');
+                        if (req.startsWith("GET /one ")) {
+                            QByteArray metadata = "StreamTitle='" + song.toUtf8() + "';";
+                            const int size = (metadata.size() + 15) / 16;
+                            metadata.append(QByteArray(size * 16 - metadata.size(), '\0'));
+                            body += char(size) + metadata;
+                        } else body += char(0);
+                        headers = "Content-Type: audio/mpeg\r\nicy-metaint: 8\r\n";
+                    }
+                    socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\n" + headers
+                                  + "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+                    socket->disconnectFromHost();
+                });
+            }
+        });
+        Backend backend(nullptr, false);
+        backend.setVolume(0);
+        const QString base = QString("http://127.0.0.1:%1/").arg(server.serverPort());
+        QVERIFY(backend.addStation("No title station", base + "two"));
+        QVERIFY(backend.addStation("Music station", base + "one"));
+        CoverNetworkFactory factory;
+        ShortcutKeys shortcutKeys;
+        QQmlApplicationEngine engine;
+        engine.setNetworkAccessManagerFactory(&factory);
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("shortcutKeys", &shortcutKeys);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *track = item(window->contentItem(), "footerTrack");
+        auto *station = item(window->contentItem(), "footerStation");
+        auto *list = item(window->contentItem(), "stations");
+        auto *play = item(window->contentItem(), "playButton");
+        auto *volume = item(window->contentItem(), "footerVolume");
+        QVERIFY(track && station && list && play && volume);
+        QVERIFY(!track->isVisible());
+        backend.play(0);
+        QTRY_VERIFY(backend.playing());
+        QTRY_COMPARE(backend.title(), song);
+        QTRY_VERIFY(track->isVisible());
+        QCOMPARE(track->property("text").toString(), song);
+        QCOMPARE(executeCommand(backend, {"status"}).value("data").toObject().value("title").toString(), song);
+        // Browsing a second station doesn't change the live title.
+        list->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Down);
+        QTRY_COMPARE(list->property("currentIndex").toInt(), 1);
+        QCOMPARE(backend.title(), song);
+
+        for (const int width : {820, 520}) {
+            window->resize(width, 460);
+            QTRY_COMPARE(window->width(), width);
+            QTRY_VERIFY(volume->mapToScene(QPointF(volume->width(), 0)).x() < width - 20);
+            QTRY_VERIFY(track->width() >= 60);
+            QTRY_VERIFY(track->mapToScene(QPointF(0, 0)).x() >=
+                        station->mapToScene(QPointF(station->width(), 0)).x());
+            QTRY_VERIFY(track->mapToScene(QPointF(track->width(), 0)).x() <= play->mapToScene(QPointF(0, 0)).x());
+            QTest::qWait(100); // Render a polished frame after the layout changed.
+            const auto image = window->grabWindow();
+            QVERIFY(!image.isNull());
+            if (qEnvironmentVariableIsSet("RADIOQ_TEST_CAPTURE_DIR")) {
+                QVERIFY(image.save(qEnvironmentVariable("RADIOQ_TEST_CAPTURE_DIR") +
+                                   QString("/footer-%1.png").arg(width)));
+            }
+        }
+        // Switching via keyboard to a station with no title clears the
+        // current metadata; the stop button remains keyboard accessible.
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(backend.current().value("name").toString(), QString("No title station"));
+        QTRY_VERIFY(backend.playing());
+        QTRY_VERIFY(backend.title().isEmpty());
+        QTRY_VERIFY(!track->isVisible());
+        QTest::keyClick(window, Qt::Key_F6, Qt::ShiftModifier);
+        QTRY_VERIFY(play->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_VERIFY(!backend.playing());
+        QVERIFY(backend.title().isEmpty());
     }
 
     void windowLoadsAndAnswersTheKeyboard() {
