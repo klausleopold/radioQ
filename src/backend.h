@@ -8,6 +8,7 @@
 #include <QMediaPlayer>
 #include <QAudioOutput>
 #include <memory>
+#include "nowplaying.h"
 class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList regions READ regions NOTIFY regionsChanged)
@@ -116,6 +117,7 @@ private:
     void finishCoverReply(QNetworkReply *reply);
     double unmutedLevel = .7;
     QNetworkAccessManager *network;
+    NowPlaying nowPlaying;
     QSet<QNetworkReply *> searchReplies;
     std::unique_ptr<QSettings> settings;
     std::unique_ptr<QAudioOutput> output;

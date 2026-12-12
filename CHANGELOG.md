@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Browse stations in Discover by today's clicks, rising popularity, community votes, or random selection. The same filters apply when searching by name.
+- Show automatically refreshed track information beside the active station in the footer, with ICY and public Icecast, AzuraCast and SHOUTcast metadata support.
 
 ## 1.2.1
 
