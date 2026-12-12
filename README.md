@@ -10,7 +10,8 @@ A minimal, keyboard-friendly internet radio player for Linux, built with Qt 6.
 
 ## Features
 
-- Discover stations by name, country, region and genre using Radio Browser.
+- Browse Discover by clicks in the last 24 hours, rising popularity, community votes, or random selection. Radio Browser clicks are not listener counts.
+- Filter by country, region and genre, or type a station name to search within those filters. Clear the query (or press Esc in the search field) to return to the last browsing view.
 - Save and reorder favorites; revisit recently played stations.
 - See station metadata with clickable website and stream links, choose custom artwork and adjust volume. Logo search checks the station website first, then offers alternatives from Radio Browser and Wikimedia Commons.
 - Follow the native system theme (Omarchy colors, or the desktop palette provided by Qt), or choose a fixed light or dark mode.

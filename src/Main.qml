@@ -52,6 +52,14 @@ ApplicationWindow {
     property string countryScope: ""
     property string regionScope: ""
     property string genreScope: ""
+    property int browseView: 0
+    readonly property var browseViews: [
+        {key: "top", label: qsTr("Top today"), hint: qsTr("Most Radio Browser clicks in the past 24 hours")},
+        {key: "trend", label: qsTr("Trending"), hint: qsTr("Biggest rise in Radio Browser clicks compared with the previous 24 hours")},
+        {key: "votes", label: qsTr("Most votes"), hint: qsTr("Most votes from the Radio Browser community")},
+        {key: "random", label: qsTr("Random"), hint: qsTr("Pick Random again to show another selection")}
+    ]
+    readonly property bool searchingDirectory: mode === 1 && search.text.trim().length > 0
     property bool genresExpanded: false
     property int genreGroup: 0
     readonly property var genreGroups: [
@@ -66,7 +74,7 @@ ApplicationWindow {
     ]
     readonly property var genreLabels: ({"rock": qsTr("Rock"), "classic rock": qsTr("Classic Rock"), "indie": qsTr("Indie"), "alternative": qsTr("Alternative"), "metal": qsTr("Metal"), "jazz": qsTr("Jazz"), "smooth jazz": qsTr("Smooth Jazz"), "bebop": qsTr("Bebop"), "blues": qsTr("Blues"), "swing": qsTr("Swing"), "pop": qsTr("Pop"), "top 40": qsTr("Top 40"), "hits": qsTr("Hits"), "80s": qsTr("80s"), "90s": qsTr("90s"), "electronic": qsTr("Electronic"), "house": qsTr("House"), "techno": qsTr("Techno"), "ambient": qsTr("Ambient"), "trance": qsTr("Trance"), "classical": qsTr("Classical"), "baroque": qsTr("Baroque"), "opera": qsTr("Opera"), "contemporary": qsTr("Contemporary"), "world": qsTr("World Music"), "latin": qsTr("Latin"), "reggae": qsTr("Reggae"), "folk": qsTr("Folk"), "news": qsTr("News"), "talk": qsTr("Talk"), "culture": qsTr("Culture"), "sports": qsTr("Sports"), "soul": qsTr("Soul"), "funk": qsTr("Funk"), "r&b": qsTr("R&B"), "hip hop": qsTr("Hip Hop")})
     onCountryScopeChanged: { regionScope = ""; backend.loadRegions(countryScope) }
-    readonly property bool browsingFilters: countryPopup.opened || regionPopup.opened || genreFlow.activeFocus || regionButton.activeFocus || genreButton.activeFocus
+    readonly property bool browsingFilters: browseButton.activeFocus || browseMenu.opened || countryPopup.opened || regionPopup.opened || genreFlow.activeFocus || regionButton.activeFocus || genreButton.activeFocus
 
     property int mode: 0
     property bool keyboardNavigation: false
@@ -96,7 +104,10 @@ ApplicationWindow {
     }
     function refresh() {
         debounce.stop()
-        backend.browse(mode, search.text, mode !== 1 ? "" : countryScope === "*" ? countryPrefs.favorites.join(",") : countryScope, mode === 1 ? regionScope : "", mode === 1 ? genreScope : "")
+        const directory = mode === 1
+        const countries = countryScope === "*" ? countryPrefs.favorites.join(",") : countryScope
+        backend.browse(mode, directory ? search.text.trim() : search.text, directory ? countries : "",
+                       directory ? regionScope : "", directory ? genreScope : "", browseViews[browseView].key)
     }
     function clearSearch() {
         debounce.stop()
@@ -106,10 +117,11 @@ ApplicationWindow {
         list.forceActiveFocus()
     }
     function cycleArea(direction) {
-        const areas = [list, search].concat(infoPanel.visible ? [infoPanel] : []).concat([playerControls])
+        const areas = [list, search].concat(browseButton.visible ? [browseButton] : [])
+                      .concat(infoPanel.visible ? [infoPanel] : []).concat([playerControls])
         let index = areas.findIndex(area => area.activeFocus)
         const target = areas[(index + direction + areas.length) % areas.length]
-        target.forceActiveFocus()
+        target.forceActiveFocus(direction > 0 ? Qt.TabFocusReason : Qt.BacktabFocusReason)
 
     }
     function favoriteSelection() {
@@ -140,8 +152,8 @@ ApplicationWindow {
     Shortcut { sequence: keys.favorite; enabled: usableKeys; onActivated: favoriteSelection() }
     Shortcut { sequence: keys.settings; enabled: !editStationDialog.opened && !preferences.opened; onActivated: preferences.open() }
     readonly property bool usableKeys: !stationMenu.opened && !search.activeFocus && !editStationDialog.opened && !preferences.opened && !add.opened && !help.opened && !coverDialog.opened && !browsingFilters
-    Shortcut { sequence: keys.areaNext; enabled: !editStationDialog.opened && !preferences.opened && !add.opened && !help.opened && !coverDialog.opened && !countryPopup.opened && !regionPopup.opened; onActivated: cycleArea(1) }
-    Shortcut { sequence: keys.areaPrevious; enabled: !editStationDialog.opened && !preferences.opened && !add.opened && !help.opened && !coverDialog.opened && !countryPopup.opened && !regionPopup.opened; onActivated: cycleArea(-1) }
+    Shortcut { sequence: keys.areaNext; enabled: !editStationDialog.opened && !preferences.opened && !add.opened && !help.opened && !coverDialog.opened && !countryPopup.opened && !regionPopup.opened && !browseMenu.opened; onActivated: cycleArea(1) }
+    Shortcut { sequence: keys.areaPrevious; enabled: !editStationDialog.opened && !preferences.opened && !add.opened && !help.opened && !coverDialog.opened && !countryPopup.opened && !regionPopup.opened && !browseMenu.opened; onActivated: cycleArea(-1) }
     Shortcut { sequence: keys.undo; enabled: usableKeys && backend.canUndo; onActivated: backend.undo() }
     Shortcut { sequence: keys.contextMenu; enabled: usableKeys && list.activeFocus; onActivated: openStationMenu() }
     Shortcut { sequence: "Esc"; enabled: dragFrom >= 0; onActivated: cancelDrag() }
@@ -324,7 +336,20 @@ ApplicationWindow {
                     Layout.margins: 12; spacing: 6
                     RowLayout {
                         Layout.fillWidth: true
-                        TextField { id: search; objectName: "stationSearch"; implicitHeight: 30; Layout.fillWidth: true; placeholderText: [qsTr("Search favorites"), qsTr("Search station directory"), qsTr("Search recently played")][win.mode]; onTextEdited: debounce.restart(); onAccepted: { refresh(); list.forceActiveFocus() } Keys.onEscapePressed: clearSearch() }
+                        TextField {
+                            id: search; objectName: "stationSearch"
+                            implicitHeight: 30; Layout.fillWidth: true
+                            placeholderText: [qsTr("Search favorites"), qsTr("Search station directory"), qsTr("Search recently played")][win.mode]
+                            onTextEdited: {
+                                if (mode === 1 && !searchingDirectory) refresh()
+                                else {
+                                    if (mode === 1) backend.cancelSearch()
+                                    debounce.restart()
+                                }
+                            }
+                            onAccepted: { refresh(); list.forceActiveFocus() }
+                            Keys.onEscapePressed: clearSearch()
+                        }
                         QuietButton {
                             id: country
                             visible: win.mode === 1
@@ -478,6 +503,50 @@ ApplicationWindow {
                                 }
                             }
                         }
+                    }
+                    RowLayout {
+                        visible: mode === 1
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Suite.sizes.field
+                        Caption {
+                            objectName: "discoverHeading"
+                            text: searchingDirectory ? qsTr("Search results") : qsTr("Browse")
+                        }
+                        QuietButton {
+                            id: browseButton
+                            objectName: "browseView"
+                            visible: mode === 1 && !searchingDirectory
+                            text: browseViews[browseView].label + " ▾"
+                            hint: browseViews[browseView].hint
+                            Accessible.name: browseViews[browseView].label
+                            Accessible.description: hint
+                            Keys.onReturnPressed: browseMenu.open()
+                            Keys.onEnterPressed: browseMenu.open()
+                            onClicked: browseMenu.open()
+                            Menu {
+                                id: browseMenu
+                                objectName: "browseViewMenu"
+                                y: browseButton.height
+                                focus: true
+                                onOpened: currentIndex = browseView
+                                onClosed: Qt.callLater(() => { if (browseButton.visible) browseButton.forceActiveFocus(Qt.TabFocusReason) })
+                                Repeater {
+                                    model: browseViews
+                                    delegate: MenuItem {
+                                        required property int index
+                                        required property var modelData
+                                        text: modelData.label
+                                        checkable: true
+                                        checked: browseView === index
+                                        onTriggered: {
+                                            browseView = index
+                                            refresh()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Item { Layout.fillWidth: true }
                     }
                     Timer { id: debounce; interval: 350; onTriggered: refresh() }
                     RowLayout {

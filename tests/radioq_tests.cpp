@@ -4,6 +4,7 @@
 #include <QQmlNetworkAccessManagerFactory>
 #include <QDesktopServices>
 #include <QTimer>
+#include <QUrlQuery>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <cstring>
@@ -686,6 +687,170 @@ private slots:
         QTest::keyClick(window, Qt::Key_Return);
         QTRY_COMPARE(backend.current(), keyboardStation);
         backend.stop();
+    }
+
+    void discoverBrowse_data() {
+        QTest::addColumn<QByteArray>("language");
+        QTest::addColumn<QString>("browseLabel");
+        QTest::addColumn<QString>("trendingLabel");
+        QTest::addColumn<QString>("resultsLabel");
+        QTest::newRow("english") << QByteArray("en") << QString("Browse") << QString("Trending") << QString("Search results");
+        QTest::newRow("german") << QByteArray("de") << QString("Stöbern") << QString("Im Trend") << QString("Suchergebnisse");
+        QTest::newRow("danish") << QByteArray("da") << QString("Gå på opdagelse") << QString("I fremgang") << QString("Søgeresultater");
+    }
+
+    void discoverBrowse() {
+        QFETCH(QByteArray, language);
+        QFETCH(QString, browseLabel);
+        QFETCH(QString, trendingLabel);
+        QFETCH(QString, resultsLabel);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QVERIFY(write(dir.path() + "/language", language + '\n'));
+        Translator translator(dir.path() + "/language");
+        QVERIFY(QCoreApplication::installTranslator(&translator));
+        Theme theme(dir.path());
+        theme.setMode(language == "en" ? "light" : "dark");
+        CoverNetwork network;
+        // Every ranking has a different winner; the fixture arrives in neither
+        // click nor trend order, and Random must leave its server order intact.
+        network.directoryStations = QJsonDocument(QJsonArray{
+            QJsonObject{{"name", "Votes"}, {"url_resolved", "https://example.invalid/votes"}, {"votes", 90}, {"clickcount", 3}, {"clicktrend", -5}},
+            QJsonObject{{"name", "Trend"}, {"url_resolved", "https://example.invalid/trend"}, {"votes", 20}, {"clickcount", 12}, {"clicktrend", 7}},
+            QJsonObject{{"name", "Clicks"}, {"url_resolved", "https://example.invalid/clicks"}, {"votes", 40}, {"clickcount", 80}, {"clicktrend", 3}}
+        }).toJson();
+        Backend backend(nullptr, false, &network);
+        CoverNetworkFactory factory;
+        ShortcutKeys shortcutKeys;
+        QQmlApplicationEngine engine;
+        engine.setNetworkAccessManagerFactory(&factory);
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("shortcutKeys", &shortcutKeys);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->resize(520, 320);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *stations = item(window->contentItem(), "stations");
+        auto *search = item(window->contentItem(), "stationSearch");
+        auto *heading = item(window->contentItem(), "discoverHeading");
+        auto *picker = item(window->contentItem(), "browseView");
+        auto *menu = window->findChild<QObject *>("browseViewMenu");
+        QVERIFY(stations && search && heading && picker && menu);
+        auto lastSearch = [&] {
+            for (auto it = network.requests.crbegin(); it != network.requests.crend(); ++it)
+                if (it->path() == "/json/stations/search") return QUrlQuery(*it);
+            return QUrlQuery();
+        };
+        auto firstStation = [&] {
+            return backend.stations().value(0).toMap().value("name").toString();
+        };
+
+        QVERIFY(!picker->isVisible());
+        stations->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_2);
+        QTRY_COMPARE(firstStation(), QString("Clicks"));
+        QCOMPARE(lastSearch().queryItemValue("order"), QString("clickcount"));
+        QCOMPARE(lastSearch().queryItemValue("hidebroken"), QString("true"));
+        QCOMPARE(heading->property("text").toString(), browseLabel);
+
+        QTest::keyClick(window, Qt::Key_F6);
+        QTRY_VERIFY(search->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_F6);
+        QTRY_VERIFY(picker->hasActiveFocus() && picker->property("visualFocus").toBool());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTRY_VERIFY(picker->hasActiveFocus());
+        QTRY_COMPARE(firstStation(), QString("Trend"));
+        QVERIFY(picker->property("text").toString().startsWith(trendingLabel));
+
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        const auto beforeEscape = network.requests.size();
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTRY_VERIFY(picker->hasActiveFocus());
+        QCOMPARE(network.requests.size(), beforeEscape);
+
+        // Configure filters through the same properties used by the pickers.
+        QVERIFY(window->setProperty("countryScope", "AT"));
+        QVERIFY(window->setProperty("regionScope", "Vienna"));
+        QVERIFY(window->setProperty("genreScope", "jazz"));
+        QTest::keyClick(window, Qt::Key_F6, Qt::ShiftModifier);
+        QTRY_VERIFY(search->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_F);
+        QTest::keyClick(window, Qt::Key_M);
+        QTest::keyClick(window, Qt::Key_4);
+        QTRY_COMPARE(lastSearch().queryItemValue("name"), QString("fm4"));
+        QTRY_COMPARE(firstStation(), QString("Votes"));
+        QCOMPARE(lastSearch().queryItemValue("order"), QString("votes"));
+        QCOMPARE(lastSearch().queryItemValue("countrycode"), QString("AT"));
+        QCOMPARE(lastSearch().queryItemValue("state"), QString("Vienna"));
+        QCOMPARE(lastSearch().queryItemValue("tag"), QString("jazz"));
+        QVERIFY(!picker->isVisible());
+        QCOMPARE(heading->property("text").toString(), resultsLabel);
+
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(stations->hasActiveFocus());
+        QTRY_COMPARE(firstStation(), QString("Trend"));
+        QCOMPARE(lastSearch().queryItemValue("order"), QString("clicktrend"));
+        QVERIFY(!lastSearch().hasQueryItem("name"));
+        QCOMPARE(lastSearch().queryItemValue("countrycode"), QString("AT"));
+        QCOMPARE(lastSearch().queryItemValue("state"), QString("Vienna"));
+        QCOMPARE(lastSearch().queryItemValue("tag"), QString("jazz"));
+
+        // Emptying the field with Backspace, not just Escape, returns to Browse.
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(search->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_J);
+        QTRY_COMPARE(lastSearch().queryItemValue("name"), QString("j"));
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QTRY_COMPARE(lastSearch().queryItemValue("order"), QString("clicktrend"));
+        QVERIFY(picker->isVisible());
+        QTRY_COMPARE(firstStation(), QString("Trend"));
+
+        const auto point = picker->mapToScene(QPointF(picker->width()/2, picker->height()/2)).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(lastSearch().queryItemValue("order"), QString("votes"));
+        QTRY_COMPARE(firstStation(), QString("Votes"));
+        QTRY_VERIFY(!menu->property("visible").toBool() && picker->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(lastSearch().queryItemValue("order"), QString("random"));
+        QTRY_COMPARE(backend.stations().size(), 3);
+        QCOMPARE(firstStation(), QString("Votes"));
+        QVERIFY(!lastSearch().hasQueryItem("reverse"));
+        QTRY_VERIFY(!menu->property("visible").toBool() && picker->hasActiveFocus());
+        const auto beforeShuffle = network.requests.size();
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTRY_VERIFY(picker->hasActiveFocus());
+        QTRY_COMPARE(network.requests.size(), beforeShuffle + 1);
+        QCOMPARE(lastSearch().queryItemValue("order"), QString("random"));
+        QVERIFY(backend.current().isEmpty());
+        QVERIFY(backend.savedFavorites().isEmpty());
+        QVERIFY(picker->mapToScene(QPointF(picker->width(), picker->height())).x() < window->width());
+        QVERIFY(stations->height() >= 46);
+        const auto frame = window->grabWindow();
+        QVERIFY(!frame.isNull());
+        const auto capture = qEnvironmentVariable("RADIOQ_TEST_CAPTURE_DIR");
+        if (!capture.isEmpty())
+            QVERIFY(frame.save(capture + "/browse-" + QString::fromLatin1(language) + ".png"));
     }
 
     void windowLoadsAndAnswersTheKeyboard() {

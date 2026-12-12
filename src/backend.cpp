@@ -7,6 +7,7 @@
 #include <QRegularExpression>
 #include <QMediaMetaData>
 #include <algorithm>
+#include <QRandomGenerator>
 #include <QLocale>
 #include <QGuiApplication>
 #include <QClipboard>
@@ -135,7 +136,8 @@ void Backend::loadRegions(const QString &country) {
         reply->deleteLater();
     });
 }
-void Backend::browse(int mode, const QString &query, const QString &country, const QString &region, const QString &genre) {
+void Backend::browse(int mode, const QString &query, const QString &country, const QString &region, const QString &genre,
+                     const QString &browseView) {
     tab=mode; filter=query; nation=country; const int request=++generation;
     for (auto *reply : searchReplies) { reply->disconnect(this); reply->abort(); reply->deleteLater(); }
     searchReplies.clear();
@@ -149,6 +151,14 @@ void Backend::browse(int mode, const QString &query, const QString &country, con
         }
         replaceShown(results); emit changed(); return;
     }
+    // Named searches keep their existing vote ranking (including CLI search).
+    // Only the empty directory search uses the selected discovery view.
+    QString order = "votes";
+    if (query.isEmpty()) {
+        if (browseView == "top") order = "clickcount";
+        else if (browseView == "trend") order = "clicktrend";
+        else if (browseView == "random") order = "random";
+    }
     const auto countries = country.split(',', Qt::SkipEmptyParts);
     const auto scopes = countries.isEmpty() ? QStringList{QString()} : countries;
     auto results = std::make_shared<QVariantList>();
@@ -160,11 +170,15 @@ void Backend::browse(int mode, const QString &query, const QString &country, con
         QUrlQuery q; if (!query.isEmpty()) q.addQueryItem("name",query); if (!scope.isEmpty()) q.addQueryItem("countrycode",scope);
         if (!region.isEmpty()) { q.addQueryItem("state",region); q.addQueryItem("stateExact","true"); }
         if (!genre.isEmpty()) { q.addQueryItem("tag",genre); q.addQueryItem("tagExact","true"); }
-        q.addQueryItem("hidebroken","true"); q.addQueryItem("order","votes"); q.addQueryItem("reverse","true"); q.addQueryItem("limit","100"); url.setQuery(q);
+        q.addQueryItem("hidebroken", "true");
+        q.addQueryItem("order", order);
+        if (order != "random") q.addQueryItem("reverse", "true");
+        q.addQueryItem("limit", "100");
+        url.setQuery(q);
         QNetworkRequest req(url); req.setRawHeader("User-Agent","radioQ/0.1"); req.setTransferTimeout(15000);
         auto *reply=network->get(req);
         searchReplies.insert(reply);
-        connect(reply,&QNetworkReply::finished,this,[this,reply,request,remaining,successes,results]{
+        connect(reply,&QNetworkReply::finished,this,[this,reply,request,remaining,successes,results,order,multipleScopes = scopes.size() > 1]{
             searchReplies.remove(reply);
             if(request==generation) {
                 if(reply->error()==QNetworkReply::NoError) {
@@ -176,9 +190,16 @@ void Backend::browse(int mode, const QString &query, const QString &country, con
                 }
                 if (--*remaining == 0) {
                     message = *successes ? QString() : tr("Station directory unavailable");
-                    std::stable_sort(results->begin(),results->end(),[](const QVariant &a,const QVariant &b){
-                        return a.toMap().value("votes").toInt() > b.toMap().value("votes").toInt();
-                    });
+                    if (order == "random") {
+                        // Each country query is randomized, but the combined list
+                        // should not be grouped by which request finished first.
+                        if (multipleScopes)
+                            std::shuffle(results->begin(), results->end(), *QRandomGenerator::global());
+                    } else {
+                        std::stable_sort(results->begin(), results->end(), [&order](const QVariant &a, const QVariant &b) {
+                            return a.toMap().value(order).toLongLong() > b.toMap().value(order).toLongLong();
+                        });
+                    }
                     while(results->size()>100) results->removeLast();
                     replaceShown(*results);
                     emit changed();

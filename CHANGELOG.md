@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Browse stations in Discover by today's clicks, rising popularity, community votes, or random selection. The same filters apply when searching by name.
+
 ## 1.2.1
 
 - Double-click a station row to start playback in Favorites, Discover or Recently played.
