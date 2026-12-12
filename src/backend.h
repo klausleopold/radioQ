@@ -60,7 +60,8 @@ public:
     Q_INVOKABLE void previous();
     QVariantList countries() const;
     Q_INVOKABLE void refreshCountries() { emit countriesChanged(); }
-    Q_INVOKABLE void browse(int mode, const QString &query, const QString &country, const QString &region = {}, const QString &genre = {});
+    Q_INVOKABLE void browse(int mode, const QString &query, const QString &country, const QString &region = {}, const QString &genre = {},
+                            const QString &browseView = {});
     Q_INVOKABLE void loadRegions(const QString &country);
     QVariantList regions() const { return regionList; }
     bool regionsLoading() const { return loadingRegions; }
