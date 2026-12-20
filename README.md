@@ -122,3 +122,7 @@ Run `bin/build` to build and `bin/test` to run the offscreen Qt test suite. See 
 Station directory: [Radio Browser](https://www.radio-browser.info/). Artwork search: [Wikimedia Commons](https://commons.wikimedia.org/). Starter files adapted from Omarchy app templates by David Heinemeier Hansson.
 
 MIT licensed; see [LICENSE](LICENSE).
+
+## Text selection
+
+Keyboard and mouse text selection use a dedicated opaque pair (background / text): light #D9C6EB / #292334 (9.56:1), dark #584361 / #EFE6DC (7.12:1). List selection and focus accents are separate.

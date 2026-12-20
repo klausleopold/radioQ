@@ -1016,6 +1016,11 @@ private slots:
         QTest::keyClick(window, Qt::Key_F6);
         QTRY_VERIFY(search->hasActiveFocus());
         for (auto key : {Qt::Key_S, Qt::Key_E, Qt::Key_C, Qt::Key_O, Qt::Key_N, Qt::Key_D}) QTest::keyClick(window, key);
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QCOMPARE(search->property("selectedText").toString(), search->property("text").toString());
+        QCOMPARE(search->property("selectionColor").value<QColor>(), QColor(!theme.light() ? "#584361" : "#d9c6eb"));
+        QCOMPARE(search->property("selectedTextColor").value<QColor>(), QColor(!theme.light() ? "#efe6dc" : "#292334"));
+        QTest::keyClick(window, Qt::Key_Right);
         QTRY_COMPARE(stations->property("count").toInt(), 1);
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(stations->hasActiveFocus());

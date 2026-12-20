@@ -8,6 +8,8 @@ import "Suite.js" as Suite
 import "RadioIcons.js" as RadioIcons
 ApplicationWindow {
     id: win
+    readonly property color textSelectionBackground: !theme.light ? "#584361" : "#d9c6eb"
+    readonly property color textSelectionForeground: !theme.light ? "#efe6dc" : "#292334"
     visible: true
     title: "radioQ"
     width: 820; height: 460
@@ -265,6 +267,8 @@ ApplicationWindow {
         Keys.onReturnPressed: choice.clicked()
     }
     component SettingsField: TextField {
+        selectionColor: win.textSelectionBackground
+        selectedTextColor: win.textSelectionForeground
         id: field
         Layout.preferredHeight: 24
         topInset: 0; bottomInset: 0; leftInset: 0; rightInset: 0
@@ -337,6 +341,8 @@ ApplicationWindow {
                     RowLayout {
                         Layout.fillWidth: true
                         TextField {
+                            selectionColor: win.textSelectionBackground
+                            selectedTextColor: win.textSelectionForeground
                             id: search; objectName: "stationSearch"
                             implicitHeight: 30; Layout.fillWidth: true
                             placeholderText: [qsTr("Search favorites"), qsTr("Search station directory"), qsTr("Search recently played")][win.mode]
@@ -365,7 +371,10 @@ ApplicationWindow {
                                 onOpened: { countrySearch.clear(); countrySearch.forceActiveFocus() }
                                 ColumnLayout {
                                     anchors.fill: parent; spacing: 3
-                                    TextField { id: countrySearch; Layout.fillWidth: true; placeholderText: qsTr("Search countries"); Keys.onDownPressed: { countryList.currentIndex = 0; countryList.forceActiveFocus() } }
+                                    TextField {
+                                        selectionColor: win.textSelectionBackground
+                                        selectedTextColor: win.textSelectionForeground
+                                        id: countrySearch; Layout.fillWidth: true; placeholderText: qsTr("Search countries"); Keys.onDownPressed: { countryList.currentIndex = 0; countryList.forceActiveFocus() } }
                                     QuietButton { Layout.fillWidth: true; text: qsTr("All countries"); onClicked: { countryScope=""; countryPopup.close(); refresh() } }
                                     QuietButton { Layout.fillWidth: true; text: qsTr("Favorite countries"); enabled: countryPrefs.favorites.length>0; onClicked: { countryScope="*"; countryPopup.close(); refresh() } }
                                     ListView {
@@ -430,7 +439,10 @@ ApplicationWindow {
                                 onOpened: { regionSearch.clear(); regionSearch.forceActiveFocus() }
                                 ColumnLayout {
                                     anchors.fill: parent
-                                    TextField { id: regionSearch; Layout.fillWidth: true; placeholderText: qsTr("Search regions"); Keys.onDownPressed: { regionList.currentIndex = 0; regionList.forceActiveFocus() } }
+                                    TextField {
+                                        selectionColor: win.textSelectionBackground
+                                        selectedTextColor: win.textSelectionForeground
+                                        id: regionSearch; Layout.fillWidth: true; placeholderText: qsTr("Search regions"); Keys.onDownPressed: { regionList.currentIndex = 0; regionList.forceActiveFocus() } }
                                     QuietButton { text: qsTr("All regions"); Layout.fillWidth: true; onClicked: { regionScope = ""; regionPopup.close(); refresh() } }
                                     Caption { visible: backend.regionsLoading || regionList.count === 0; text: backend.regionsLoading ? qsTr("Searching…") : qsTr("No regions available") }
                                     ListView {
@@ -812,6 +824,8 @@ ApplicationWindow {
             RowLayout {
                 Layout.fillWidth: true
                 TextField {
+                    selectionColor: win.textSelectionBackground
+                    selectedTextColor: win.textSelectionForeground
                     id: coverKeywords
                     objectName: "coverKeywords"
                     KeyNavigation.tab: coverList
@@ -858,7 +872,10 @@ ApplicationWindow {
                 }
             }
             RowLayout {
-                TextField { id: coverUrl; visible: custom.checked; Layout.preferredWidth: 260; placeholderText: qsTr("Image URL or local path"); onAccepted: backend.setCover(coverDialog.entry,text) }
+                TextField {
+                    selectionColor: win.textSelectionBackground
+                    selectedTextColor: win.textSelectionForeground
+                    id: coverUrl; visible: custom.checked; Layout.preferredWidth: 260; placeholderText: qsTr("Image URL or local path"); onAccepted: backend.setCover(coverDialog.entry,text) }
                 QuietButton { visible: custom.checked; iconName: "check"; hint: qsTr("Apply cover"); keyHint: "Enter"; Accessible.name: hint; onClicked: backend.setCover(coverDialog.entry,coverUrl.text) }
 
                 QuietButton { iconName: "undo"; hint: qsTr("Restore default"); keyHint: keys.coverReset; Accessible.name: hint; onClicked: { backend.setCover(coverDialog.entry,""); coverUrl.text = backend.cover(coverDialog.entry) } }
@@ -1102,8 +1119,14 @@ ApplicationWindow {
             Button { text: qsTr("OK"); onClicked: add.submit() }
         }
         ColumnLayout {
-            TextField { id: nameField; placeholderText: qsTr("Name"); Layout.preferredWidth: 330; onAccepted: urlField.forceActiveFocus() }
-            TextField { id: urlField; placeholderText: qsTr("Stream URL"); Layout.fillWidth: true; onAccepted: add.submit() }
+            TextField {
+                selectionColor: win.textSelectionBackground
+                selectedTextColor: win.textSelectionForeground
+                id: nameField; placeholderText: qsTr("Name"); Layout.preferredWidth: 330; onAccepted: urlField.forceActiveFocus() }
+            TextField {
+                selectionColor: win.textSelectionBackground
+                selectedTextColor: win.textSelectionForeground
+                id: urlField; placeholderText: qsTr("Stream URL"); Layout.fillWidth: true; onAccepted: add.submit() }
             Label { text: add.error; visible: !!text; Layout.fillWidth: true; wrapMode: Text.Wrap }
         }
     }
@@ -1136,11 +1159,20 @@ ApplicationWindow {
         }
         ColumnLayout {
             Label { text: qsTr("Name") }
-            TextField { id: editName; Layout.preferredWidth: 330; onAccepted: editUrl.forceActiveFocus() }
+            TextField {
+                selectionColor: win.textSelectionBackground
+                selectedTextColor: win.textSelectionForeground
+                id: editName; Layout.preferredWidth: 330; onAccepted: editUrl.forceActiveFocus() }
             Label { text: qsTr("Stream URL") }
-            TextField { id: editUrl; Layout.fillWidth: true; onAccepted: editWebsite.forceActiveFocus() }
+            TextField {
+                selectionColor: win.textSelectionBackground
+                selectedTextColor: win.textSelectionForeground
+                id: editUrl; Layout.fillWidth: true; onAccepted: editWebsite.forceActiveFocus() }
             Label { text: qsTr("Website") }
-            TextField { id: editWebsite; Layout.fillWidth: true; onAccepted: editStationDialog.submit() }
+            TextField {
+                selectionColor: win.textSelectionBackground
+                selectedTextColor: win.textSelectionForeground
+                id: editWebsite; Layout.fillWidth: true; onAccepted: editStationDialog.submit() }
             Label { text: editStationDialog.error; visible: !!text; Layout.fillWidth: true; wrapMode: Text.Wrap }
         }
     }
